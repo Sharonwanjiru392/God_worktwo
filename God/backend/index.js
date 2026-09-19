@@ -1,0 +1,80 @@
+require('dotenv').config();
+
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const { rateLimit } = require('express-rate-limit');
+
+const authRoutes = require('./routes/auth.routes');
+const tenantRoutes = require('./routes/tenant.routes');
+const userRoutes = require('./routes/user.routes');
+const agentRoutes = require('./routes/agent.routes');
+const clientRoutes = require('./routes/client.routes');
+const portfolioRoutes = require('./routes/portfolio.routes');
+const accountRoutes = require('./routes/account.routes');
+const paymentRoutes = require('./routes/payment.routes');
+const interactionRoutes = require('./routes/interaction.routes');
+const reportRoutes = require('./routes/report.routes');
+const campaignRoutes = require('./routes/campaign.routes');
+
+const app = express();
+
+app.use((req, res, next) => {
+    console.log('REQUEST RECEIVED:', req.method, req.originalUrl);
+    next();
+});
+
+// Security
+app.use(helmet());
+
+// CORS
+app.use(cors({
+    origin: 'http://localhost:5173',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    credentials: true
+}));
+
+// Read JSON requests
+app.use(express.json());
+
+// Rate Limiting
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 200, // Allow up to 200 requests per IP in 15 minutes
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        message: 'Too many requests. Please try again later.'
+    }
+});
+
+app.use('/api', limiter);
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/tenants', tenantRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/agents', agentRoutes);
+app.use('/api/clients', clientRoutes);
+app.use('/api/portfolios', portfolioRoutes);
+app.use('/api/accounts', accountRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/interactions', interactionRoutes);
+app.use('/api/reports', reportRoutes);
+app.use('/api/campaigns', campaignRoutes);
+// Test route
+app.get('/', (req, res) => {
+    res.json({
+        success: true,
+        message: 'Debt Collection API is running'
+    });
+});
+
+// Start server
+const PORT = process.env.PORT || 4000;
+
+app.listen(PORT, () => {
+    console.log(`Now listening for requests on: http://localhost:${PORT}`);
+});
+//this is one

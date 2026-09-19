@@ -1,0 +1,23 @@
+{
+    "development":{
+        "username": "root",
+        "password": null,
+        "database": "God-debt-collection",
+        "host":"127.0.0.1",
+        "dialect": "mysql"
+    },
+    "test": {
+        "username":"root",
+        "password": null,
+        "database": "God-debt-collection-test",
+        "host":"127.0.0.1",
+        "dialect": "mysql"
+    },
+    "production": {
+        "username":"root",
+        "password": null,
+        "database": "God-debt-collection-production",
+        "host":"127.0.0.1",
+        "dialect": "mysql"
+    }
+}
