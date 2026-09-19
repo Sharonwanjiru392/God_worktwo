@@ -10,7 +10,9 @@ const PortfolioModel = require('../models/portfolio');
 const AccountModel = require('../models/account.model');
 const PaymentModel = require('../models/payment.model');
 const InteractionModel = require('../models/interaction.model');
+const AuditLogModel = require('../models/auditLog.model');
 const Campaign = require('../models/campaign.model')(sequelize, DataTypes);
+const PlatformSetting = require('../models/platformSetting.model')(sequelize,DataTypes);
 // Initialize models
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);
@@ -20,6 +22,8 @@ const Portfolio = PortfolioModel(sequelize, DataTypes);
 const Account = AccountModel(sequelize, DataTypes);
 const Payment = PaymentModel(sequelize, DataTypes);
 const Interaction = InteractionModel(sequelize, DataTypes);
+const AuditLog = AuditLogModel(sequelize, DataTypes);
+
 // =========================
 // RELATIONSHIPS
 // =========================
@@ -243,6 +247,31 @@ Interaction.belongsTo(Agent, {
     as: 'agent'
 });
 
+// =========================
+// AUDIT LOGS
+// =========================
+
+// User → Audit Logs
+User.hasMany(AuditLog, {
+    foreignKey: 'user_id',
+    as: 'auditLogs'
+});
+
+AuditLog.belongsTo(User, {
+    foreignKey: 'user_id',
+    as: 'user'
+});
+
+// Tenant → Audit Logs
+Tenant.hasMany(AuditLog, {
+    foreignKey: 'tenant_id',
+    as: 'auditLogs'
+});
+
+AuditLog.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
 
 module.exports = {
     sequelize,
@@ -254,6 +283,8 @@ module.exports = {
     Account,
     Payment,
     Interaction,
-    Campaign
+    Campaign,
+    AuditLog,
+    PlatformSetting
 };
 // Think of modules/index.js as the meeting point for your models.It loads:user.model.js tenant.model.js

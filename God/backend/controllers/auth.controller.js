@@ -1,5 +1,6 @@
 const { User, Tenant } = require('../modules');
 const { signAccessToken } = require('../helpers/jwtHelper');
+const { createAuditLog } = require('../helpers/auditLogger');
 
 const login = async (req, res) => {
     try {
@@ -83,7 +84,18 @@ const login = async (req, res) => {
             user.role
         );
 
-        // 9. Return successful response
+        // 9. Create login audit log
+        await createAuditLog({
+            userId: user.user_id,
+            tenantId: user.tenant_id,
+            action: 'LOGIN',
+            entityType: 'USER',
+            entityId: user.user_id,
+            description: `User ${user.email} logged in successfully`,
+            req
+        });
+
+        // 10. Return successful response
         return res.status(200).json({
             success: true,
             message: 'Login successful',

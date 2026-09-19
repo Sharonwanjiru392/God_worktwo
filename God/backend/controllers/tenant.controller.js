@@ -1,5 +1,5 @@
 const { Tenant, User } = require('../modules');
-
+const { createAuditLog } = require('../helpers/auditLogger');
 
 // Create tenant
 const createTenant = async (req, res) => {
@@ -62,6 +62,16 @@ const createTenant = async (req, res) => {
             role: 'TENANT_ADMIN',
             tenant_id: tenant.tenant_id,
             status: 'ACTIVE'
+        });
+
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: tenant.tenant_id,
+            action: 'CREATE_TENANT',
+            entityType: 'TENANT',
+            entityId: tenant.tenant_id,
+            description: `Created tenant ${tenant.tenant_name}`,
+            req
         });
 
         return res.status(201).json({
@@ -192,6 +202,16 @@ const updateTenantCollectionTarget = async (req, res) => {
 
         await tenant.save();
 
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: tenant.tenant_id,
+            action: 'UPDATE_TENANT',
+            entityType: 'TENANT',
+            entityId: tenant.tenant_id,
+            description: `Updated monthly collection target for tenant ${tenant.tenant_name}`,
+            req
+        });
+
         return res.status(200).json({
             success: true,
             message: 'Monthly collection target updated successfully',
@@ -238,6 +258,17 @@ const activateTenant = async (req, res) => {
         tenant.status = 'ACTIVE';
         await tenant.save();
 
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: tenant.tenant_id,
+            action: 'ACTIVATE_TENANT',
+            entityType: 'TENANT',
+            entityId: tenant.tenant_id,
+            description: `Activated tenant ${tenant.tenant_name}`,
+            req
+        });
+
+
         return res.status(200).json({
             success: true,
             message: 'Tenant activated successfully',
@@ -279,6 +310,16 @@ const deactivateTenant = async (req, res) => {
 
         tenant.status = 'INACTIVE';
         await tenant.save();
+
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: tenant.tenant_id,
+            action: 'DEACTIVATE_TENANT',
+            entityType: 'TENANT',
+            entityId: tenant.tenant_id,
+            description: `Deactivated tenant ${tenant.tenant_name}`,
+            req
+        });
 
         return res.status(200).json({
             success: true,

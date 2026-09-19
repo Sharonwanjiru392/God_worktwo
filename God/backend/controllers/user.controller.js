@@ -1,5 +1,5 @@
 const { User } = require('../modules');
-
+const { createAuditLog } = require('../helpers/auditLogger');
 
 // Get all users
 const getAllUsers = async (req, res) => {
@@ -151,6 +151,16 @@ const createUser = async (req, res) => {
             tenant_id: assignedTenantId
         });
 
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: req.user.tenantId,
+            action: 'CREATE_USER',
+            entityType: 'USER',
+            entityId: user.user_id,
+            description: `Created user ${user.email}`,
+            req
+        });
+
 
         return res.status(201).json({
             success: true,
@@ -250,12 +260,33 @@ const updateUser = async (req, res) => {
         }
 
         if (status) {
-            user.status = status;
-        }
+    user.status = status;
+}
 
+await user.save();
 
-        await user.save();
+let auditAction = 'UPDATE_USER';
+let auditDescription = `Updated user ${user.email}`;
 
+if (status === 'ACTIVE') {
+    auditAction = 'ACTIVATE_USER';
+    auditDescription = `Activated user ${user.email}`;
+}
+
+if (status === 'INACTIVE') {
+    auditAction = 'DEACTIVATE_USER';
+    auditDescription = `Deactivated user ${user.email}`;
+}
+
+await createAuditLog({
+    userId: req.user.userId,
+    tenantId: req.user.tenantId,
+    action: auditAction,
+    entityType: 'USER',
+    entityId: user.user_id,
+    description: auditDescription,
+    req
+});
 
         return res.status(200).json({
             success: true,
@@ -340,7 +371,17 @@ const resetPassword = async (req, res) => {
         user.password = newPassword;
 
         await user.save();
-
+        
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: req.user.tenantId,
+            action: 'RESET_PASSWORD',
+            entityType: 'USER',
+            entityId: user.user_id,
+            description: `Reset password for user ${user.email}`,
+            req
+        });
+        
         return res.status(200).json({
             success: true,
             message: 'Password reset successfully'
@@ -379,14 +420,27 @@ const deleteUser = async (req, res) => {
         }
 
         // Prevent deleting yourself
-        if (Number(user.user_id) === Number(req.user.id)) {
+        if (Number(user.user_id) === Number(req.user.userId)) {
             return res.status(400).json({
                 success: false,
                 message: 'You cannot delete your own account'
             });
         }
 
+        const deletedUserId = user.user_id;
+        const deletedUserEmail = user.email;
+
         await user.destroy();
+
+        await createAuditLog({
+            userId: req.user.userId,
+            tenantId: req.user.tenantId,
+            action: 'DELETE_USER',
+            entityType: 'USER',
+            entityId: deletedUserId,
+            description: `Deleted user ${deletedUserEmail}`,
+            req
+        });
 
         return res.status(200).json({
             success: true,

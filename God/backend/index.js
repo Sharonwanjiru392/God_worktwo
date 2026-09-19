@@ -16,6 +16,8 @@ const paymentRoutes = require('./routes/payment.routes');
 const interactionRoutes = require('./routes/interaction.routes');
 const reportRoutes = require('./routes/report.routes');
 const campaignRoutes = require('./routes/campaign.routes');
+const auditLogRoutes = require('./routes/auditLog.routes');
+const platformSettingsRoutes = require('./routes/platformSettings.routes');
 
 const app = express();
 
@@ -63,6 +65,8 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/interactions', interactionRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/campaigns', campaignRoutes);
+app.use('/api/audit-logs', auditLogRoutes);
+app.use('/api/platform-settings', platformSettingsRoutes);
 // Test route
 app.get('/', (req, res) => {
     res.json({
