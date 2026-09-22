@@ -13,6 +13,7 @@ const InteractionModel = require('../models/interaction.model');
 const AuditLogModel = require('../models/auditLog.model');
 const Campaign = require('../models/campaign.model')(sequelize, DataTypes);
 const PlatformSetting = require('../models/platformSetting.model')(sequelize,DataTypes);
+const Subscription = require('../models/subscription.model')(sequelize,DataTypes);
 // Initialize models
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);
@@ -273,6 +274,15 @@ AuditLog.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+Tenant.hasMany(Subscription, {
+    foreignKey: 'tenant_id',
+    as: 'subscriptions'
+});
+
+Subscription.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
 module.exports = {
     sequelize,
     User,
@@ -285,6 +295,7 @@ module.exports = {
     Interaction,
     Campaign,
     AuditLog,
-    PlatformSetting
+    PlatformSetting,
+    Subscription
 };
 // Think of modules/index.js as the meeting point for your models.It loads:user.model.js tenant.model.js

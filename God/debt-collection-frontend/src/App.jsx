@@ -12,6 +12,7 @@ import CreateSystemUser from './pages/users/CreateSystemUser';
 import UserDetails from './pages/users/UserDetails';
 import EditUser from './pages/users/EditUser';
 import AuditLogs from './pages/super-admin/AuditLogs';
+import PlatformSettings from './pages/super-admin/PlatformSettings';
 import Users from './pages/Users';
 
 function App() {
@@ -41,6 +42,7 @@ function App() {
               <Route path="/system-users/:id" element={<UserDetails />} />
               <Route path="/system-users/:id/edit" element={<EditUser />} />
               <Route path="/audit-logs" element={<AuditLogs />} />
+              <Route path="/platform-settings" element={<PlatformSettings />} />
 
             </Route>
 

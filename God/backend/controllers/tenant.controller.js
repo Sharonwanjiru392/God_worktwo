@@ -1,11 +1,15 @@
-const { Tenant, User } = require('../modules');
+const {Tenant, User,PlatformSetting,Subscription} = require('../modules');
+
 const { createAuditLog } = require('../helpers/auditLogger');
 
 // Create tenant
 const createTenant = async (req, res) => {
     try {
-
-        const { tenant_name, admin_email,monthly_collection_target} = req.body;
+        const {
+            tenant_name,
+            admin_email,
+            monthly_collection_target
+        } = req.body;
 
         // Check required fields
         if (!tenant_name || !admin_email) {
@@ -48,11 +52,44 @@ const createTenant = async (req, res) => {
             Math.random().toString(36).slice(-8) +
             Math.floor(Math.random() * 10);
 
+        // Get the platform trial period
+        const trialSetting = await PlatformSetting.findOne({
+            where: {
+                setting_key: 'trial_period_days'
+            }
+        });
+
+        const trialPeriodDays = Number(
+            trialSetting?.setting_value || 30
+        );
+
+        // Calculate trial dates
+        const trialStartDate = new Date();
+
+        const trialEndDate = new Date(trialStartDate);
+
+        trialEndDate.setDate(
+            trialEndDate.getDate() + trialPeriodDays
+        );
+
         // Create tenant
         const tenant = await Tenant.create({
             tenant_name,
-            monthly_collection_target: monthly_collection_target || 0,
+            monthly_collection_target:
+                monthly_collection_target || 0,
             status: 'ACTIVE'
+        });
+
+        // Create trial subscription
+        const subscription = await Subscription.create({
+            tenant_id: tenant.tenant_id,
+            plan: 'TRIAL',
+            status: 'TRIAL',
+            start_date: trialStartDate,
+            end_date: trialEndDate,
+            amount: 0,
+            currency: 'KES',
+            payment_status: 'PENDING'
         });
 
         // Create Tenant Admin
@@ -64,6 +101,7 @@ const createTenant = async (req, res) => {
             status: 'ACTIVE'
         });
 
+        // Create audit log
         await createAuditLog({
             userId: req.user.userId,
             tenantId: tenant.tenant_id,
@@ -83,18 +121,32 @@ const createTenant = async (req, res) => {
                     tenant_name: tenant.tenant_name,
                     status: tenant.status
                 },
+
+                subscription: {
+                    subscription_id:
+                        subscription.subscription_id,
+                    plan: subscription.plan,
+                    status: subscription.status,
+                    start_date: subscription.start_date,
+                    end_date: subscription.end_date,
+                    amount: subscription.amount,
+                    currency: subscription.currency,
+                    payment_status:
+                        subscription.payment_status
+                },
+
                 admin: {
                     user_id: admin.user_id,
                     email: admin.email,
                     role: admin.role,
                     status: admin.status
                 },
+
                 temporaryPassword
             }
         });
 
     } catch (error) {
-
         console.error('Create tenant error:', error);
 
         return res.status(500).json({
@@ -103,10 +155,11 @@ const createTenant = async (req, res) => {
         });
     }
 };
+
+
 // Get all tenants
 const getAllTenants = async (req, res) => {
     try {
-
         const tenants = await Tenant.findAll({
             order: [['createdAt', 'DESC']]
         });
@@ -117,7 +170,6 @@ const getAllTenants = async (req, res) => {
         });
 
     } catch (error) {
-
         console.error('Get tenants error:', error);
 
         return res.status(500).json({
@@ -131,7 +183,6 @@ const getAllTenants = async (req, res) => {
 // Get one tenant
 const getTenantById = async (req, res) => {
     try {
-
         const { id } = req.params;
 
         // Tenant Admin can only access their own tenant
@@ -160,7 +211,6 @@ const getTenantById = async (req, res) => {
         });
 
     } catch (error) {
-
         console.error('Get tenant error:', error);
 
         return res.status(500).json({
@@ -170,10 +220,10 @@ const getTenantById = async (req, res) => {
     }
 };
 
+
 // Update tenant monthly collection target
 const updateTenantCollectionTarget = async (req, res) => {
     try {
-
         const { id } = req.params;
         const { monthly_collection_target } = req.body;
 
@@ -198,7 +248,8 @@ const updateTenantCollectionTarget = async (req, res) => {
             });
         }
 
-        tenant.monthly_collection_target = monthly_collection_target;
+        tenant.monthly_collection_target =
+            monthly_collection_target;
 
         await tenant.save();
 
@@ -208,13 +259,15 @@ const updateTenantCollectionTarget = async (req, res) => {
             action: 'UPDATE_TENANT',
             entityType: 'TENANT',
             entityId: tenant.tenant_id,
-            description: `Updated monthly collection target for tenant ${tenant.tenant_name}`,
+            description:
+                `Updated monthly collection target for tenant ${tenant.tenant_name}`,
             req
         });
 
         return res.status(200).json({
             success: true,
-            message: 'Monthly collection target updated successfully',
+            message:
+                'Monthly collection target updated successfully',
             data: {
                 tenant_id: tenant.tenant_id,
                 tenant_name: tenant.tenant_name,
@@ -224,8 +277,10 @@ const updateTenantCollectionTarget = async (req, res) => {
         });
 
     } catch (error) {
-
-        console.error('Update tenant collection target error:', error);
+        console.error(
+            'Update tenant collection target error:',
+            error
+        );
 
         return res.status(500).json({
             success: false,
@@ -233,6 +288,7 @@ const updateTenantCollectionTarget = async (req, res) => {
         });
     }
 };
+
 
 // Activate tenant
 const activateTenant = async (req, res) => {
@@ -256,6 +312,7 @@ const activateTenant = async (req, res) => {
         }
 
         tenant.status = 'ACTIVE';
+
         await tenant.save();
 
         await createAuditLog({
@@ -264,10 +321,10 @@ const activateTenant = async (req, res) => {
             action: 'ACTIVATE_TENANT',
             entityType: 'TENANT',
             entityId: tenant.tenant_id,
-            description: `Activated tenant ${tenant.tenant_name}`,
+            description:
+                `Activated tenant ${tenant.tenant_name}`,
             req
         });
-
 
         return res.status(200).json({
             success: true,
@@ -278,14 +335,17 @@ const activateTenant = async (req, res) => {
                 status: tenant.status
             }
         });
+
     } catch (error) {
         console.error('Activate tenant error:', error);
+
         return res.status(500).json({
             success: false,
             message: 'Internal server error'
         });
     }
 };
+
 
 // Deactivate tenant
 const deactivateTenant = async (req, res) => {
@@ -309,6 +369,7 @@ const deactivateTenant = async (req, res) => {
         }
 
         tenant.status = 'INACTIVE';
+
         await tenant.save();
 
         await createAuditLog({
@@ -317,7 +378,8 @@ const deactivateTenant = async (req, res) => {
             action: 'DEACTIVATE_TENANT',
             entityType: 'TENANT',
             entityId: tenant.tenant_id,
-            description: `Deactivated tenant ${tenant.tenant_name}`,
+            description:
+                `Deactivated tenant ${tenant.tenant_name}`,
             req
         });
 
@@ -330,14 +392,18 @@ const deactivateTenant = async (req, res) => {
                 status: tenant.status
             }
         });
+
     } catch (error) {
         console.error('Deactivate tenant error:', error);
+
         return res.status(500).json({
             success: false,
             message: 'Internal server error'
         });
     }
 };
+
+
 module.exports = {
     getAllTenants,
     getTenantById,
