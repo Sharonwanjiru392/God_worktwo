@@ -1,6 +1,19 @@
-const { User, Tenant } = require('../modules');
-const { signAccessToken } = require('../helpers/jwtHelper');
-const { createAuditLog } = require('../helpers/auditLogger');
+const {
+    User,
+    Tenant,
+    Subscription
+} = require('../modules');
+
+const { Op } = require('sequelize');
+
+const {
+    signAccessToken
+} = require('../helpers/jwtHelper');
+
+const {
+    createAuditLog
+} = require('../helpers/auditLogger');
+
 
 const login = async (req, res) => {
     try {
@@ -16,12 +29,14 @@ const login = async (req, res) => {
             });
         }
 
+
         // 3. Find user
         const user = await User.findOne({
             where: {
                 email: email
             }
         });
+
 
         // 4. Check if user exists
         if (!user) {
@@ -31,6 +46,7 @@ const login = async (req, res) => {
             });
         }
 
+
         // 5. Check user status
         if (user.status !== 'ACTIVE') {
             return res.status(403).json({
@@ -39,7 +55,8 @@ const login = async (req, res) => {
             });
         }
 
-        // 6. Check tenant status
+
+        // 6. Check tenant
         // Super Admin does not belong to a tenant.
         if (user.role !== 'SUPER_ADMIN') {
 
@@ -50,7 +67,11 @@ const login = async (req, res) => {
                 });
             }
 
-            const tenant = await Tenant.findByPk(user.tenant_id);
+
+            const tenant = await Tenant.findByPk(
+                user.tenant_id
+            );
+
 
             if (!tenant) {
                 return res.status(403).json({
@@ -59,16 +80,50 @@ const login = async (req, res) => {
                 });
             }
 
+
+            // Check tenant status
             if (tenant.status !== 'ACTIVE') {
                 return res.status(403).json({
                     success: false,
                     message: 'Your tenant account is inactive'
                 });
             }
+
+
+            // 7. Check subscription
+            const subscription = await Subscription.findOne({
+                where: {
+                    tenant_id: user.tenant_id,
+                    status: {
+                        [Op.in]: ['TRIAL', 'ACTIVE']
+                    },
+                    start_date: {
+                        [Op.lte]: new Date()
+                    },
+                    end_date: {
+                        [Op.gte]: new Date()
+                    }
+                },
+                order: [
+                    ['end_date', 'DESC']
+                ]
+            });
+
+
+            if (!subscription) {
+
+                return res.status(403).json({
+                    success: false,
+                    message: 'Your subscription has expired or is inactive'
+                });
+            }
         }
 
-        // 7. Check password
-        const isPasswordValid = await user.isValidPassword(password);
+
+        // 8. Check password
+        const isPasswordValid =
+            await user.isValidPassword(password);
+
 
         if (!isPasswordValid) {
             return res.status(401).json({
@@ -77,25 +132,29 @@ const login = async (req, res) => {
             });
         }
 
-        // 8. Create access token
+
+        // 9. Create access token
         const accessToken = await signAccessToken(
             user.user_id,
             user.tenant_id,
             user.role
         );
 
-        // 9. Create login audit log
+
+        // 10. Create login audit log
         await createAuditLog({
             userId: user.user_id,
             tenantId: user.tenant_id,
             action: 'LOGIN',
             entityType: 'USER',
             entityId: user.user_id,
-            description: `User ${user.email} logged in successfully`,
+            description:
+                `User ${user.email} logged in successfully`,
             req
         });
 
-        // 10. Return successful response
+
+        // 11. Return successful response
         return res.status(200).json({
             success: true,
             message: 'Login successful',
@@ -111,6 +170,7 @@ const login = async (req, res) => {
             }
         });
 
+
     } catch (error) {
 
         console.error('Login error:', error);
@@ -121,6 +181,7 @@ const login = async (req, res) => {
         });
     }
 };
+
 
 module.exports = {
     login

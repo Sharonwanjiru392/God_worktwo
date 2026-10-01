@@ -14,6 +14,7 @@ const AuditLogModel = require('../models/auditLog.model');
 const Campaign = require('../models/campaign.model')(sequelize, DataTypes);
 const PlatformSetting = require('../models/platformSetting.model')(sequelize,DataTypes);
 const Subscription = require('../models/subscription.model')(sequelize,DataTypes);
+
 // Initialize models
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);

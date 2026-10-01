@@ -18,7 +18,8 @@ const reportRoutes = require('./routes/report.routes');
 const campaignRoutes = require('./routes/campaign.routes');
 const auditLogRoutes = require('./routes/auditLog.routes');
 const platformSettingsRoutes = require('./routes/platformSettings.routes');
-
+const subscriptionRoutes = require('./routes/subscription.routes');
+const subscribtionJob = require('./jobs/subscriptionJob');
 const app = express();
 
 app.use((req, res, next) => {
@@ -67,6 +68,8 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/campaigns', campaignRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/platform-settings', platformSettingsRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
+
 // Test route
 app.get('/', (req, res) => {
     res.json({
