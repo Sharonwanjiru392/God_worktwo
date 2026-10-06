@@ -1,5 +1,6 @@
 const JWT = require("jsonwebtoken");
 const createError = require("http-errors");
+const { PlatformSetting } = require("../modules");
 
 module.exports = {
 
@@ -37,8 +38,6 @@ module.exports = {
 
         const authHeader = req.headers.authorization;
 
-        
-
         if (!authHeader || !authHeader.startsWith("Bearer ")) {
             return next(createError.Unauthorized());
         }
@@ -48,7 +47,7 @@ module.exports = {
         JWT.verify(
             token,
             process.env.ACCESS_TOKEN_SECRET,
-            (err, payload) => {
+            async (err, payload) => {
 
                 if (err) {
                     return next(createError.Unauthorized());
@@ -59,6 +58,45 @@ module.exports = {
                     tenantId: payload.tenantId,
                     role: payload.role
                 };
+
+
+                // Check platform maintenance mode
+                // SUPER_ADMIN can continue using the platform.
+                if (payload.role !== "SUPER_ADMIN") {
+
+                    try {
+
+                        const maintenanceSetting =
+                            await PlatformSetting.findOne({
+                                where: {
+                                    setting_key: "maintenance_mode"
+                                }
+                            });
+
+                        const maintenanceMode =
+                            maintenanceSetting?.setting_value === "true";
+
+                        if (maintenanceMode) {
+                            return res.status(503).json({
+                                success: false,
+                                message:
+                                    "The platform is currently under maintenance. Please try again later."
+                            });
+                        }
+
+                    } catch (maintenanceError) {
+
+                        console.error(
+                            "Maintenance mode check failed:",
+                            maintenanceError
+                        );
+
+                        return next(
+                            createError.InternalServerError()
+                        );
+                    }
+                }
+
 
                 next();
             }

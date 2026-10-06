@@ -11,11 +11,37 @@ const AccountModel = require('../models/account.model');
 const PaymentModel = require('../models/payment.model');
 const InteractionModel = require('../models/interaction.model');
 const AuditLogModel = require('../models/auditLog.model');
-const Campaign = require('../models/campaign.model')(sequelize, DataTypes);
-const PlatformSetting = require('../models/platformSetting.model')(sequelize,DataTypes);
-const Subscription = require('../models/subscription.model')(sequelize,DataTypes);
 
-// Initialize models
+const Campaign = require('../models/campaign.model')(
+    sequelize,
+    DataTypes
+);
+
+const PlatformSetting = require('../models/platformSetting.model')(
+    sequelize,
+    DataTypes
+);
+
+const Subscription = require('../models/subscription.model')(
+    sequelize,
+    DataTypes
+);
+
+const SubscriptionPayment = require(
+    '../models/subscriptionPayment.model'
+)(
+    sequelize,
+    DataTypes
+);
+
+const SubscriptionNotification = require('../models/subscriptionNotification.model')(
+    sequelize,
+    DataTypes
+);
+// =========================
+// INITIALIZE MODELS
+// =========================
+
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);
 const Agent = AgentModel(sequelize, DataTypes);
@@ -30,7 +56,10 @@ const AuditLog = AuditLogModel(sequelize, DataTypes);
 // RELATIONSHIPS
 // =========================
 
-// Tenant → Users
+// =========================
+// TENANT → USERS
+// =========================
+
 Tenant.hasMany(User, {
     foreignKey: 'tenant_id',
     as: 'users'
@@ -41,8 +70,10 @@ User.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+// =========================
+// TENANT → AGENTS
+// =========================
 
-// Tenant → Agents
 Tenant.hasMany(Agent, {
     foreignKey: 'tenant_id',
     as: 'agents'
@@ -53,8 +84,10 @@ Agent.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+// =========================
+// USER → AGENT
+// =========================
 
-// User → Agent
 User.hasOne(Agent, {
     foreignKey: 'user_id',
     as: 'agent'
@@ -65,7 +98,9 @@ Agent.belongsTo(User, {
     as: 'user'
 });
 
-// Tenant → Clients
+// =========================
+// TENANT → CLIENTS
+// =========================
 
 Tenant.hasMany(Client, {
     foreignKey: 'tenant_id',
@@ -77,7 +112,9 @@ Client.belongsTo(Tenant, {
     as: 'tenant'
 });
 
-// Tenant → Portfolios
+// =========================
+// TENANT → PORTFOLIOS
+// =========================
 
 Tenant.hasMany(Portfolio, {
     foreignKey: 'tenant_id',
@@ -89,8 +126,9 @@ Portfolio.belongsTo(Tenant, {
     as: 'tenant'
 });
 
-
-// Client → Portfolios
+// =========================
+// CLIENT → PORTFOLIOS
+// =========================
 
 Client.hasMany(Portfolio, {
     foreignKey: 'client_id',
@@ -101,7 +139,11 @@ Portfolio.belongsTo(Client, {
     foreignKey: 'client_id',
     as: 'client'
 });
-//Portfolio → Accounts
+
+// =========================
+// PORTFOLIO → ACCOUNTS
+// =========================
+
 Portfolio.hasMany(Account, {
     foreignKey: 'portfolio_id',
     as: 'accounts'
@@ -112,24 +154,24 @@ Account.belongsTo(Portfolio, {
     as: 'portfolio'
 });
 
-// Campaign → Accounts
+// =========================
+// CAMPAIGN → ACCOUNTS
+// =========================
 
 Campaign.hasMany(Account, {
-
     foreignKey: 'campaign_id',
-
     as: 'accounts'
-
 });
 
 Account.belongsTo(Campaign, {
-
     foreignKey: 'campaign_id',
-
     as: 'campaign'
-
 });
-// Client → Accounts
+
+// =========================
+// CLIENT → ACCOUNTS
+// =========================
+
 Client.hasMany(Account, {
     foreignKey: 'client_id',
     as: 'accounts'
@@ -139,7 +181,11 @@ Account.belongsTo(Client, {
     foreignKey: 'client_id',
     as: 'client'
 });
-// Tenant → Accounts
+
+// =========================
+// TENANT → ACCOUNTS
+// =========================
+
 Tenant.hasMany(Account, {
     foreignKey: 'tenant_id',
     as: 'accounts'
@@ -149,7 +195,11 @@ Account.belongsTo(Tenant, {
     foreignKey: 'tenant_id',
     as: 'tenant'
 });
-// Agent → Accounts
+
+// =========================
+// AGENT → ACCOUNTS
+// =========================
+
 Agent.hasMany(Account, {
     foreignKey: 'assigned_agent_id',
     as: 'accounts'
@@ -160,7 +210,9 @@ Account.belongsTo(Agent, {
     as: 'agent'
 });
 
-// Account → Payments
+// =========================
+// ACCOUNT → PAYMENTS
+// =========================
 
 Account.hasMany(Payment, {
     foreignKey: 'account_id',
@@ -171,7 +223,10 @@ Payment.belongsTo(Account, {
     foreignKey: 'account_id',
     as: 'account'
 });
-// Tenant → Payments
+
+// =========================
+// TENANT → PAYMENTS
+// =========================
 
 Tenant.hasMany(Payment, {
     foreignKey: 'tenant_id',
@@ -182,7 +237,10 @@ Payment.belongsTo(Tenant, {
     foreignKey: 'tenant_id',
     as: 'tenant'
 });
-// User → Payments
+
+// =========================
+// USER → PAYMENTS
+// =========================
 
 User.hasMany(Payment, {
     foreignKey: 'recorded_by',
@@ -210,21 +268,6 @@ Interaction.belongsTo(Tenant, {
     as: 'tenant'
 });
 
-
-// =========================
-// CAMPAIGNS
-// =========================
-
-// Tenant → Campaigns
-Tenant.hasMany(Campaign, {
-    foreignKey: 'tenant_id',
-    as: 'campaigns'
-});
-
-Campaign.belongsTo(Tenant, {
-    foreignKey: 'tenant_id',
-    as: 'tenant'
-});
 // Account → Interactions
 
 Account.hasMany(Interaction, {
@@ -250,10 +293,27 @@ Interaction.belongsTo(Agent, {
 });
 
 // =========================
+// CAMPAIGNS
+// =========================
+
+// Tenant → Campaigns
+
+Tenant.hasMany(Campaign, {
+    foreignKey: 'tenant_id',
+    as: 'campaigns'
+});
+
+Campaign.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+// =========================
 // AUDIT LOGS
 // =========================
 
 // User → Audit Logs
+
 User.hasMany(AuditLog, {
     foreignKey: 'user_id',
     as: 'auditLogs'
@@ -265,6 +325,7 @@ AuditLog.belongsTo(User, {
 });
 
 // Tenant → Audit Logs
+
 Tenant.hasMany(AuditLog, {
     foreignKey: 'tenant_id',
     as: 'auditLogs'
@@ -275,6 +336,12 @@ AuditLog.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+// =========================
+// SUBSCRIPTIONS
+// =========================
+
+// Tenant → Subscriptions
+
 Tenant.hasMany(Subscription, {
     foreignKey: 'tenant_id',
     as: 'subscriptions'
@@ -284,6 +351,71 @@ Subscription.belongsTo(Tenant, {
     foreignKey: 'tenant_id',
     as: 'tenant'
 });
+
+// =========================
+// SUBSCRIPTION PAYMENTS
+// =========================
+
+// Subscription → Subscription Payments
+
+Subscription.hasMany(SubscriptionPayment, {
+    foreignKey: 'subscription_id',
+    as: 'payments'
+});
+
+SubscriptionPayment.belongsTo(Subscription, {
+    foreignKey: 'subscription_id',
+    as: 'subscription'
+});
+
+// Tenant → Subscription Payments
+
+Tenant.hasMany(SubscriptionPayment, {
+    foreignKey: 'tenant_id',
+    as: 'subscriptionPayments'
+});
+
+SubscriptionPayment.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+// User → Subscription Payments
+
+SubscriptionPayment.belongsTo(User, {
+    foreignKey: 'recorded_by',
+    as: 'paymentRecorder'
+});
+
+User.hasMany(SubscriptionPayment, {
+    foreignKey: 'recorded_by',
+    as: 'subscriptionPaymentsRecorded'
+});
+
+Subscription.hasMany(SubscriptionNotification, {
+    foreignKey: 'subscription_id',
+    as: 'notifications'
+});
+
+SubscriptionNotification.belongsTo(Subscription, {
+    foreignKey: 'subscription_id',
+    as: 'subscription'
+});
+
+Tenant.hasMany(SubscriptionNotification, {
+    foreignKey: 'tenant_id',
+    as: 'subscriptionNotifications'
+});
+
+SubscriptionNotification.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+// =========================
+// EXPORT MODELS
+// =========================
+
 module.exports = {
     sequelize,
     User,
@@ -297,6 +429,7 @@ module.exports = {
     Campaign,
     AuditLog,
     PlatformSetting,
-    Subscription
+    Subscription,
+    SubscriptionPayment,
+    SubscriptionNotification
 };
-// Think of modules/index.js as the meeting point for your models.It loads:user.model.js tenant.model.js

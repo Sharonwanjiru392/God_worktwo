@@ -20,6 +20,11 @@ const auditLogRoutes = require('./routes/auditLog.routes');
 const platformSettingsRoutes = require('./routes/platformSettings.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const subscribtionJob = require('./jobs/subscriptionJob');
+const subscriptionPaymentRoutes = require('./routes/subscriptionPayment.routes');
+const subscriptionRenewalRoutes = require('./routes/subscriptionRenewal.routes');
+const subscriptionNotificationRoutes = require('./routes/subscriptionNotification.routes');
+const {startSubscriptionNotificationScheduler} = require('./services/subscriptionScheduler.service');
+
 const app = express();
 
 app.use((req, res, next) => {
@@ -69,6 +74,10 @@ app.use('/api/campaigns', campaignRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/platform-settings', platformSettingsRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
+app.use('/api/subscription-payments', subscriptionPaymentRoutes);
+app.use('/api/subscription-renewals', subscriptionRenewalRoutes);
+app.use('/api/subscription-notifications', subscriptionNotificationRoutes);
+
 
 // Test route
 app.get('/', (req, res) => {
@@ -81,6 +90,7 @@ app.get('/', (req, res) => {
 // Start server
 const PORT = process.env.PORT || 4000;
 
+startSubscriptionNotificationScheduler();
 app.listen(PORT, () => {
     console.log(`Now listening for requests on: http://localhost:${PORT}`);
 });

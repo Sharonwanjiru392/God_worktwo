@@ -1,7 +1,8 @@
 const {
     User,
     Tenant,
-    Subscription
+    Subscription,
+    PlatformSetting
 } = require('../modules');
 
 const { Op } = require('sequelize');
@@ -56,7 +57,31 @@ const login = async (req, res) => {
         }
 
 
-        // 6. Check tenant
+        // 6. Check platform maintenance mode
+        // Super Admin can always log in during maintenance.
+        if (user.role !== 'SUPER_ADMIN') {
+
+            const maintenanceSetting =
+                await PlatformSetting.findOne({
+                    where: {
+                        setting_key: 'maintenance_mode'
+                    }
+                });
+
+            const maintenanceMode =
+                maintenanceSetting?.setting_value === 'true';
+
+            if (maintenanceMode) {
+                return res.status(503).json({
+                    success: false,
+                    message:
+                        'The platform is currently under maintenance. Please try again later.'
+                });
+            }
+        }
+
+
+        // 7. Check tenant
         // Super Admin does not belong to a tenant.
         if (user.role !== 'SUPER_ADMIN') {
 
@@ -76,7 +101,8 @@ const login = async (req, res) => {
             if (!tenant) {
                 return res.status(403).json({
                     success: false,
-                    message: 'Your tenant account could not be found'
+                    message:
+                        'Your tenant account could not be found'
                 });
             }
 
@@ -85,42 +111,45 @@ const login = async (req, res) => {
             if (tenant.status !== 'ACTIVE') {
                 return res.status(403).json({
                     success: false,
-                    message: 'Your tenant account is inactive'
+                    message:
+                        'Your tenant account is inactive'
                 });
             }
 
 
-            // 7. Check subscription
-            const subscription = await Subscription.findOne({
-                where: {
-                    tenant_id: user.tenant_id,
-                    status: {
-                        [Op.in]: ['TRIAL', 'ACTIVE']
+            // 8. Check subscription
+            const subscription =
+                await Subscription.findOne({
+                    where: {
+                        tenant_id: user.tenant_id,
+                        status: {
+                            [Op.in]: ['TRIAL', 'ACTIVE']
+                        },
+                        start_date: {
+                            [Op.lte]: new Date()
+                        },
+                        end_date: {
+                            [Op.gte]: new Date()
+                        }
                     },
-                    start_date: {
-                        [Op.lte]: new Date()
-                    },
-                    end_date: {
-                        [Op.gte]: new Date()
-                    }
-                },
-                order: [
-                    ['end_date', 'DESC']
-                ]
-            });
+                    order: [
+                        ['end_date', 'DESC']
+                    ]
+                });
 
 
             if (!subscription) {
 
                 return res.status(403).json({
                     success: false,
-                    message: 'Your subscription has expired or is inactive'
+                    message:
+                        'Your subscription has expired or is inactive'
                 });
             }
         }
 
 
-        // 8. Check password
+        // 9. Check password
         const isPasswordValid =
             await user.isValidPassword(password);
 
@@ -133,7 +162,7 @@ const login = async (req, res) => {
         }
 
 
-        // 9. Create access token
+        // 10. Create access token
         const accessToken = await signAccessToken(
             user.user_id,
             user.tenant_id,
@@ -141,7 +170,7 @@ const login = async (req, res) => {
         );
 
 
-        // 10. Create login audit log
+        // 11. Create login audit log
         await createAuditLog({
             userId: user.user_id,
             tenantId: user.tenant_id,
@@ -154,7 +183,7 @@ const login = async (req, res) => {
         });
 
 
-        // 11. Return successful response
+        // 12. Return successful response
         return res.status(200).json({
             success: true,
             message: 'Login successful',

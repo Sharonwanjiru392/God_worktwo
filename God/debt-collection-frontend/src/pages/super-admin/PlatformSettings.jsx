@@ -299,3 +299,44 @@ function PlatformSettings() {
 }
 
 export default PlatformSettings;
+
+//Think of it this way:
+
+//**Platform Settings = settings for CollectPro itself.
+//**Subscription Settings = settings for a specific customer/tenant.
+
+//Imagine you own CollectPro
+
+//You are the Super Admin.
+
+//You have 100 companies using your software:
+
+//CollectPro
+//│
+//├── ABC Collections
+//├── Identity Collections
+//├── XYZ Collections
+//├── Nairobi Collections
+//└── ...100 more tenants
+//Platform Settings
+
+//These are rules that apply to CollectPro as a whole.
+
+//For example:
+
+//Setting	What it controls
+//Platform Name	What the system is called
+//Default Currency	Currency used when creating new subscriptions
+//Trial Period	How many days new tenants get for free
+//Maintenance Mode	Temporarily prevent tenants from using CollectPro
+//Support Email	Where customers contact CollectPro support
+
+//So if you change:
+
+//Trial Period = 14 days → 30 days
+
+//that affects new trials across CollectPro.
+
+//It does not mean:
+
+//"ABC Collections has paid."###

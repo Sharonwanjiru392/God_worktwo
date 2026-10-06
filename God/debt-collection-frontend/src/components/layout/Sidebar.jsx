@@ -1,13 +1,18 @@
 import { NavLink } from 'react-router-dom';
+import { X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
-const Sidebar = () => {
+const Sidebar = ({ isOpen, onClose }) => {
   const { user, isSuperAdmin, isTenantAdmin } = useAuth();
 
   const superAdminLinks = [
     { to: '/', label: 'Dashboard' },
     { to: '/tenants', label: 'Tenants' },
     { to: '/system-users', label: 'System Users' },
+    { to: '/subscriptions', label: 'Subscriptions' },
+    { to: '/subscription-payments', label: 'Subscription Payments' },
+    { to: '/subscription-renewals', label: 'Subscription Renewals' },
+    { to: '/subscription-notifications', label: 'Subscription Notifications' },
     { to: '/audit-logs', label: 'Audit Logs' },
     { to: '/platform-settings', label: 'Platform Settings' },
   ];
@@ -26,40 +31,110 @@ const Sidebar = () => {
     { to: '/settings', label: 'Settings' },
   ];
 
-  const links = isSuperAdmin ? superAdminLinks : isTenantAdmin ? tenantAdminLinks : [];
+  const links = isSuperAdmin
+    ? superAdminLinks
+    : isTenantAdmin
+      ? tenantAdminLinks
+      : [];
+
+  const handleNavigation = () => {
+    onClose?.();
+  };
 
   return (
-    <aside className="w-64 bg-slate-900 text-white min-h-screen flex flex-col">
-      <div className="p-6 border-b border-slate-700">
-        <h1 className="text-2xl font-bold tracking-tight">CollectPro</h1>
-        <p className="text-xs text-slate-400 mt-1">
-          {isSuperAdmin ? 'Platform Administration' : 'Tenant Administration'}
-        </p>
-      </div>
+    <>
+      {/* Mobile Overlay */}
+      {isOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 md:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
 
-      <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-        {links.map((link) => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            end={link.to === '/'}
-            className={({ isActive }) =>
-              `block px-4 py-2.5 rounded-lg text-sm font-medium transition ${
-                isActive
-                  ? 'bg-blue-600 text-white'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-              }`
-            }
-          >
-            {link.label}
-          </NavLink>
-        ))}
-      </nav>
+      {/* Sidebar */}
+      <aside
+        className={`
+          fixed inset-y-0 left-0 z-50
+          w-64
+          bg-slate-900
+          text-white
+          min-h-screen
+          flex flex-col
+          transform
+          transition-transform
+          duration-300
+          ease-in-out
+          md:static
+          md:translate-x-0
+          md:z-auto
+          md:shrink-0
+          ${isOpen ? 'translate-x-0' : '-translate-x-full'}
+        `}
+      >
 
-      <div className="p-4 border-t border-slate-700 text-xs text-slate-500">
-        Logged in as {user?.role?.replace('_', ' ')}
-      </div>
-    </aside>
+        {/* Header */}
+        <div className="p-5 sm:p-6 border-b border-slate-700 shrink-0">
+
+          <div className="flex items-start justify-between">
+
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                CollectPro
+              </h1>
+
+              <p className="text-xs text-slate-400 mt-1">
+                {isSuperAdmin
+                  ? 'Platform Administration'
+                  : 'Tenant Administration'}
+              </p>
+            </div>
+
+            {/* Mobile Close Button */}
+            <button
+              type="button"
+              onClick={onClose}
+              className="md:hidden p-2 -mr-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+              aria-label="Close navigation"
+            >
+              <X size={20} />
+            </button>
+
+          </div>
+
+        </div>
+
+        {/* Navigation */}
+        <nav className="flex-1 p-3 sm:p-4 space-y-1 overflow-y-auto">
+
+          {links.map((link) => (
+            <NavLink
+              key={link.to}
+              to={link.to}
+              end={link.to === '/'}
+              onClick={handleNavigation}
+              className={({ isActive }) =>
+                `block px-4 py-2.5 rounded-lg text-sm font-medium transition ${
+                  isActive
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+                }`
+              }
+            >
+              {link.label}
+            </NavLink>
+          ))}
+
+        </nav>
+
+        {/* Logged In User */}
+        <div className="p-4 border-t border-slate-700 text-xs text-slate-500 shrink-0">
+          Logged in as{' '}
+          {user?.role?.replace(/_/g, ' ')}
+        </div>
+
+      </aside>
+    </>
   );
 };
 
