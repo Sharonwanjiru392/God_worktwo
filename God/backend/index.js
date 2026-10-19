@@ -9,6 +9,7 @@ const authRoutes = require('./routes/auth.routes');
 const tenantRoutes = require('./routes/tenant.routes');
 const userRoutes = require('./routes/user.routes');
 const agentRoutes = require('./routes/agent.routes');
+const teamRoutes = require('./routes/team.routes');
 const clientRoutes = require('./routes/client.routes');
 const portfolioRoutes = require('./routes/portfolio.routes');
 const accountRoutes = require('./routes/account.routes');
@@ -33,7 +34,13 @@ app.use((req, res, next) => {
 });
 
 // Security
-app.use(helmet());
+app.use(
+    helmet({
+        crossOriginResourcePolicy: {
+            policy: 'cross-origin'
+        }
+    })
+);
 
 // CORS
 app.use(cors({
@@ -44,6 +51,14 @@ app.use(cors({
 
 // Read JSON requests
 app.use(express.json());
+
+// Serve uploaded profile photos
+const path = require('path');
+
+app.use(
+    '/uploads',
+    express.static(path.join(__dirname, 'uploads'))
+);
 
 // Rate Limiting
 const limiter = rateLimit({
@@ -64,6 +79,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/tenants', tenantRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/agents', agentRoutes);
+app.use('/api/teams', teamRoutes);
 app.use('/api/clients', clientRoutes);
 app.use('/api/portfolios', portfolioRoutes);
 app.use('/api/accounts', accountRoutes);

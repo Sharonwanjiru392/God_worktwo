@@ -1,4 +1,4 @@
-const { Portfolio, Client, Tenant } = require('../modules');
+const { Portfolio, Client, Tenant, Account, Payment } = require('../modules');
 
 
 // Create Portfolio
@@ -148,10 +148,9 @@ const getAllPortfolios = async (req, res) => {
     }
 };
 
-// Get one portfolio
+// Get one portfolio with account performance
 const getPortfolioById = async (req, res) => {
     try {
-
         const { id } = req.params;
 
         const portfolio = await Portfolio.findByPk(id, {
@@ -175,8 +174,7 @@ const getPortfolioById = async (req, res) => {
             });
         }
 
-
-        // Tenant isolation
+        // Enforce tenant isolation
         if (
             req.user.role !== 'SUPER_ADMIN' &&
             Number(portfolio.tenant_id) !== Number(req.user.tenantId)
@@ -187,14 +185,55 @@ const getPortfolioById = async (req, res) => {
             });
         }
 
+        // Only count accounts belonging to this portfolio and tenant
+        const accountWhere = {
+            portfolio_id: portfolio.portfolio_id ?? portfolio.id,
+            tenant_id: portfolio.tenant_id
+        };
+
+        const totalAccounts = await Account.count({
+            where: accountWhere
+        });
+
+        const balanceResult = await Account.sum('current_balance', {
+            where: accountWhere
+        });
+
+        const outstandingBalance = Number(balanceResult || 0);
+
+        const paymentResult = await Payment.sum('amount', {
+    where: {
+        tenant_id: portfolio.tenant_id
+    },
+    include: [
+        {
+            model: Account,
+            as: 'account',
+            attributes: [],
+            required: true,
+            where: {
+                portfolio_id: portfolio.portfolio_id ?? portfolio.id,
+                tenant_id: portfolio.tenant_id
+            }
+        }
+    ]
+});
+
+const recoveredAmount = Number(paymentResult || 0);
 
         return res.status(200).json({
             success: true,
-            data: portfolio
+            data: {
+                ...portfolio.toJSON(),
+                performance: {
+                    totalAccounts,
+                    outstandingBalance,
+                    recoveredAmount
+                }
+            }
         });
 
     } catch (error) {
-
         console.error('Get portfolio error:', error);
 
         return res.status(500).json({

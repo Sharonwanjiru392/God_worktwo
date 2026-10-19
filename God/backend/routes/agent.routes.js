@@ -8,7 +8,8 @@ const {
     getAgentById,
     updateAgent,
     updateAgentStatus,
-    deactivateAgent
+    deactivateAgent,
+    deleteAgent
 } = require('../controllers/agent.controller');
 
 const {
@@ -67,5 +68,13 @@ router.patch(
     verifyAccessToken,
     restrict('SUPER_ADMIN', 'TENANT_ADMIN', 'MANAGER'),
     deactivateAgent
+);
+
+// Permanently delete Agent and linked User
+router.delete(
+    '/:id',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
+    deleteAgent
 );
 module.exports = router;

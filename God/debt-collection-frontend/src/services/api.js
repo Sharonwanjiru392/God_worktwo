@@ -1,18 +1,28 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://localhost:4000/api', // change if your backend uses a different path
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  baseURL: 'http://localhost:4000/api',
 });
 
 // Automatically attach JWT token to every request
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
+
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  // Let the browser set the correct multipart boundary for file uploads.
+  if (config.data instanceof FormData) {
+    delete config.headers['Content-Type'];
+  } else if (
+    config.data &&
+    typeof config.data === 'object' &&
+    !(config.data instanceof Blob)
+  ) {
+    config.headers['Content-Type'] = 'application/json';
+  }
+
   return config;
 });
 
@@ -25,6 +35,7 @@ api.interceptors.response.use(
       localStorage.removeItem('user');
       window.location.href = '/login';
     }
+
     return Promise.reject(error);
   }
 );

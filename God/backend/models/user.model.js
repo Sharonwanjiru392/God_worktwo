@@ -39,9 +39,29 @@ module.exports = (sequelize, DataTypes) => {
             },
 
             status: {
-                type: DataTypes.ENUM('ACTIVE', 'INACTIVE'),
+                type: DataTypes.ENUM(
+                    'PENDING',
+                    'ACTIVE',
+                    'INACTIVE'
+                ),
                 allowNull: false,
-                defaultValue: 'ACTIVE'
+                defaultValue: 'PENDING'
+            },
+
+            invitation_token: {
+                type: DataTypes.STRING,
+                allowNull: true
+            },
+
+            invitation_expires_at: {
+                type: DataTypes.DATE,
+                allowNull: true
+            },
+            
+            profile_photo: {
+                type: DataTypes.STRING(500),
+                allowNull: true,
+                defaultValue: null
             }
         },
         {
@@ -51,24 +71,23 @@ module.exports = (sequelize, DataTypes) => {
     );
 
     // Hash password before creating user
-User.beforeCreate(async (user) => {
-    const salt = await bcrypt.genSalt(12);
-    user.password = await bcrypt.hash(user.password, salt);
-});
-
-// Hash password before updating user
-User.beforeUpdate(async (user) => {
-    if (user.changed('password')) {
+    User.beforeCreate(async (user) => {
         const salt = await bcrypt.genSalt(12);
         user.password = await bcrypt.hash(user.password, salt);
-    }
-});
+    });
 
+    // Hash password before updating user
+    User.beforeUpdate(async (user) => {
+        if (user.changed('password')) {
+            const salt = await bcrypt.genSalt(12);
+            user.password = await bcrypt.hash(user.password, salt);
+        }
+    });
 
-// Check password during login
-User.prototype.isValidPassword = async function (password) {
-    return await bcrypt.compare(password, this.password);
-};
+    // Check password during login
+    User.prototype.isValidPassword = async function (password) {
+        return await bcrypt.compare(password, this.password);
+    };
 
     return User;
 };

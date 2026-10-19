@@ -45,6 +45,11 @@ module.exports = (sequelize, DataTypes) => {
                 type: DataTypes.INTEGER,
                 allowNull: true
             },
+            team_id: {
+                type: DataTypes.INTEGER,
+                allowNull: true
+            },
+
             is_active: {
             type: DataTypes.BOOLEAN,
             allowNull: false,

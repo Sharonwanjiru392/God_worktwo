@@ -3,17 +3,17 @@ const {
     Portfolio,
     Client,
     Tenant,
-    Agent
+    Agent,
+    Campaign
 } = require('../modules');
 
+const { Op } = require('sequelize');
 
 // =========================
 // CREATE ACCOUNT
 // =========================
-
 const createAccount = async (req, res) => {
     try {
-
         const {
             portfolio_id,
             account_number,
@@ -43,11 +43,6 @@ const createAccount = async (req, res) => {
             assigned_agent_id
         } = req.body;
 
-
-        // =========================
-        // VALIDATION
-        // =========================
-
         if (!portfolio_id) {
             return res.status(400).json({
                 success: false,
@@ -55,24 +50,12 @@ const createAccount = async (req, res) => {
             });
         }
 
-        if (!customer_name) {
+        if (!customer_name || !account_number) {
             return res.status(400).json({
                 success: false,
-                message: 'Customer name is required'
+                message: 'Customer name and account number are required'
             });
         }
-
-        if (!account_number) {
-            return res.status(400).json({
-                success: false,
-                message: 'Account number is required'
-            });
-        }
-
-
-        // =========================
-        // DETERMINE TENANT
-        // =========================
 
         let assignedTenantId = req.body.tenant_id;
 
@@ -87,14 +70,7 @@ const createAccount = async (req, res) => {
             });
         }
 
-
-        // =========================
-        // CHECK TENANT
-        // =========================
-
-        const tenant = await Tenant.findByPk(
-            assignedTenantId
-        );
+        const tenant = await Tenant.findByPk(assignedTenantId);
 
         if (!tenant) {
             return res.status(404).json({
@@ -103,14 +79,7 @@ const createAccount = async (req, res) => {
             });
         }
 
-
-        // =========================
-        // CHECK PORTFOLIO
-        // =========================
-
-        const portfolio = await Portfolio.findByPk(
-            portfolio_id
-        );
+        const portfolio = await Portfolio.findByPk(portfolio_id);
 
         if (!portfolio) {
             return res.status(404).json({
@@ -119,223 +88,142 @@ const createAccount = async (req, res) => {
             });
         }
 
-
-        // Portfolio must belong to same tenant
-
-        if (
-            Number(portfolio.tenant_id) !==
-            Number(assignedTenantId)
-        ) {
-            return res.status(400).json({
+        if (Number(portfolio.tenant_id) !== Number(assignedTenantId)) {
+            return res.status(403).json({
                 success: false,
                 message: 'Portfolio does not belong to this tenant'
             });
         }
 
+        const client = await Client.findByPk(portfolio.client_id);
 
-        // =========================
-        // CHECK CLIENT
-        // =========================
-
-        const client = await Client.findByPk(
-            portfolio.client_id
-        );
-
-        if (!client) {
-            return res.status(404).json({
-                success: false,
-                message: 'Client not found'
-            });
-        }
-
-
-        // Client must belong to same tenant
-
-        if (
-            Number(client.tenant_id) !==
-            Number(assignedTenantId)
-        ) {
+        if (!client || Number(client.tenant_id) !== Number(assignedTenantId)) {
             return res.status(400).json({
                 success: false,
-                message: 'Client does not belong to this tenant'
+                message: 'Client not found or does not belong to this tenant'
             });
         }
 
-
-        // =========================
-        // CHECK AGENT
-        // =========================
-
         if (assigned_agent_id) {
+            const agent = await Agent.findByPk(assigned_agent_id);
 
-            const agent = await Agent.findByPk(
-                assigned_agent_id
-            );
-
-            if (!agent) {
-                return res.status(404).json({
+            if (!agent || Number(agent.tenant_id) !== Number(assignedTenantId)) {
+                return res.status(400).json({
                     success: false,
-                    message: 'Agent not found'
+                    message: 'Agent not found or does not belong to this tenant'
                 });
             }
 
-            if (
-                Number(agent.tenant_id) !==
-                Number(assignedTenantId)
-            ) {
+            if (agent.is_active === false) {
                 return res.status(400).json({
                     success: false,
-                    message: 'Agent does not belong to this tenant'
+                    message: 'Cannot assign account to an inactive agent'
                 });
             }
         }
 
+        // Prevent duplicate account numbers within the same portfolio.
+        const normalizedAccountNumber = String(account_number).trim();
 
-        // =========================
-        // CREATE ACCOUNT
-        // =========================
+        console.log('IMPORT CHECK:', {
+    tenantId,
+    portfolioId: portfolio.portfolio_id,
+    accountNumber: JSON.stringify(accountNumber),
+    customerName
+});
+
+        const existingAccount = await Account.findOne({
+            where: {
+                tenant_id: assignedTenantId,
+                portfolio_id: portfolio.portfolio_id,
+                account_number: normalizedAccountNumber
+            }
+        });
+
+        if (existingAccount) {
+            return res.status(409).json({
+                success: false,
+                message: 'This account number already exists in this portfolio'
+            });
+        }
+
+        console.log(
+    'DUPLICATE MATCH:',
+    existingAccount ? existingAccount.account_number : 'NO MATCH'
+);
 
         const account = await Account.create({
-
             tenant_id: assignedTenantId,
-
             client_id: portfolio.client_id,
-
-            portfolio_id,
-
-            account_number,
+            portfolio_id: portfolio.portfolio_id,
+            account_number: normalizedAccountNumber,
             cfid,
             angaza_id,
             randomised_id,
-
             region,
             area,
             registration_date,
             product_name,
-
-            percent_paid_off:
-                percent_paid_off ?? 0,
-
-            days_disabled:
-                days_disabled ?? 0,
-
-            debt_amount:
-                debt_amount ?? 0,
-
-            total_paid:
-                total_paid ?? 0,
-
-            current_balance:
-                current_balance ??
-                debt_amount ??
-                0,
-
+            percent_paid_off: percent_paid_off ?? 0,
+            days_disabled: days_disabled ?? 0,
+            debt_amount: debt_amount ?? 0,
+            total_paid: total_paid ?? 0,
+            current_balance: current_balance ?? debt_amount ?? 0,
             customer_name,
             customer_phone,
             secondary_phone,
-
             identification_number,
-
             email,
             address,
-
             alternate_contact_1,
             alternate_contact_2,
             alternate_contact_3,
             alternate_contact_4,
             alternate_contact_5,
-
-            assigned_agent_id:
-                assigned_agent_id || null,
-
-            collection_status:
-                'NO_STATUS',
-
-            next_action_date:
-                null
-
+            assigned_agent_id: assigned_agent_id || null,
+            collection_status: 'NO_STATUS',
+            next_action_date: null
         });
-
-
-        // =========================
-        // SUCCESS
-        // =========================
 
         return res.status(201).json({
-
             success: true,
-
-            message:
-                'Account created successfully',
-
-            data:
-                account
-
+            message: 'Account created successfully',
+            data: account
         });
-
     } catch (error) {
-
-        console.error(
-            'Create account error:',
-            error
-        );
+        console.error('Create account error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
     }
 };
 
-
 // =========================
 // GET ALL ACCOUNTS
 // =========================
-
 const getAllAccounts = async (req, res) => {
     try {
-
-        let where = {};
-
-        // Super Admin sees all accounts.
-        // Other users only see accounts
-        // belonging to their tenant.
+        const where = {};
 
         if (req.user.role !== 'SUPER_ADMIN') {
             where.tenant_id = req.user.tenantId;
         }
 
-
         const accounts = await Account.findAll({
-
             where,
-
             include: [
-
                 {
                     model: Client,
                     as: 'client',
-                    attributes: [
-                        'client_id',
-                        'client_name',
-                        'status'
-                    ]
+                    attributes: ['client_id', 'client_name', 'status']
                 },
-
                 {
                     model: Portfolio,
                     as: 'portfolio',
-                    attributes: [
-                        'portfolio_id',
-                        'portfolio_name',
-                        'status'
-                    ]
+                    attributes: ['portfolio_id', 'portfolio_name', 'status']
                 },
-
                 {
                     model: Agent,
                     as: 'agent',
@@ -348,534 +236,265 @@ const getAllAccounts = async (req, res) => {
                     ],
                     required: false
                 }
-
             ],
-
-            order: [
-                ['createdAt', 'DESC']
-            ]
-
+            order: [['createdAt', 'DESC']]
         });
-
 
         return res.status(200).json({
-
             success: true,
-
-            data:
-                accounts
-
+            data: accounts
         });
-
     } catch (error) {
-
-        console.error(
-            'Get accounts error:',
-            error
-        );
+        console.error('Get accounts error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
     }
 };
-
 
 // =========================
 // GET ACCOUNT BY ID
 // =========================
-
 const getAccountById = async (req, res) => {
     try {
-
-        const { id } = req.params;
-
-
-        const account = await Account.findByPk(
-            id,
-            {
-
-                include: [
-
-                    {
-                        model: Client,
-                        as: 'client',
-                        attributes: [
-                            'client_id',
-                            'client_name',
-                            'status'
-                        ]
-                    },
-
-                    {
-                        model: Portfolio,
-                        as: 'portfolio',
-                        attributes: [
-                            'portfolio_id',
-                            'portfolio_name',
-                            'status'
-                        ]
-                    },
-
-                    {
-                        model: Agent,
-                        as: 'agent',
-                        attributes: [
-                            'agent_id',
-                            'first_name',
-                            'last_name',
-                            'extension_number',
-                            'status'
-                        ],
-                        required: false
-                    }
-
-                ]
-
-            }
-        );
-
+        const account = await Account.findByPk(req.params.id, {
+            include: [
+                {
+                    model: Client,
+                    as: 'client',
+                    attributes: ['client_id', 'client_name', 'status']
+                },
+                {
+                    model: Portfolio,
+                    as: 'portfolio',
+                    attributes: ['portfolio_id', 'portfolio_name', 'status']
+                },
+                {
+                    model: Agent,
+                    as: 'agent',
+                    attributes: [
+                        'agent_id',
+                        'first_name',
+                        'last_name',
+                        'extension_number',
+                        'status'
+                    ],
+                    required: false
+                }
+            ]
+        });
 
         if (!account) {
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Account not found'
-
+                message: 'Account not found'
             });
         }
-
-
-        // =========================
-        // TENANT ISOLATION
-        // =========================
 
         if (
             req.user.role !== 'SUPER_ADMIN' &&
-            Number(account.tenant_id) !==
-            Number(req.user.tenantId)
+            Number(account.tenant_id) !== Number(req.user.tenantId)
         ) {
-
             return res.status(403).json({
-
                 success: false,
-
-                message:
-                    'You do not have access to this account'
-
+                message: 'You do not have access to this account'
             });
-
         }
 
-
         return res.status(200).json({
-
             success: true,
-
-            data:
-                account
-
+            data: account
         });
-
     } catch (error) {
-
-        console.error(
-            'Get account error:',
-            error
-        );
+        console.error('Get account error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
     }
 };
-
 
 // =========================
 // ASSIGN ACCOUNT TO AGENT
 // =========================
-
 const assignAccountToAgent = async (req, res) => {
     try {
-
         const { id } = req.params;
-
         const { agent_id } = req.body;
-
-
-        // =========================
-        // VALIDATION
-        // =========================
 
         if (!agent_id) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Agent is required'
-
+                message: 'Agent is required'
             });
         }
 
-
-        // =========================
-        // FIND ACCOUNT
-        // =========================
-
-        const account =
-            await Account.findByPk(id);
-
+        const account = await Account.findByPk(id);
 
         if (!account) {
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Account not found'
-
+                message: 'Account not found'
             });
         }
-
-
-        // =========================
-        // TENANT ISOLATION
-        // =========================
 
         if (
             req.user.role !== 'SUPER_ADMIN' &&
-            Number(account.tenant_id) !==
-            Number(req.user.tenantId)
+            Number(account.tenant_id) !== Number(req.user.tenantId)
         ) {
-
             return res.status(403).json({
-
                 success: false,
-
-                message:
-                    'You do not have access to this account'
-
+                message: 'You do not have access to this account'
             });
-
         }
 
-
-        // =========================
-        // FIND AGENT
-        // =========================
-
-        const agent =
-            await Agent.findByPk(agent_id);
-
+        const agent = await Agent.findByPk(agent_id);
 
         if (!agent) {
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Agent not found'
-
+                message: 'Agent not found'
             });
         }
 
-
-        // =========================
-        // AGENT TENANT CHECK
-        // =========================
-
-        if (
-            Number(agent.tenant_id) !==
-            Number(account.tenant_id)
-        ) {
-
+        if (Number(agent.tenant_id) !== Number(account.tenant_id)) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Agent does not belong to this tenant'
-
+                message: 'Agent does not belong to this tenant'
             });
-
         }
-
-
-        // =========================
-        // AGENT ACTIVE CHECK
-        // =========================
 
         if (agent.is_active === false) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Cannot assign account to an inactive agent'
-
+                message: 'Cannot assign account to an inactive agent'
             });
-
         }
 
-
-        // =========================
-        // ASSIGN ACCOUNT
-        // =========================
-
         await account.update({
-
-            assigned_agent_id:
-                agent.agent_id
-
+            assigned_agent_id: agent.agent_id
         });
 
-
-        // =========================
-        // GET UPDATED ACCOUNT
-        // =========================
-
-        const updatedAccount =
-            await Account.findByPk(
-                id,
+        const updatedAccount = await Account.findByPk(id, {
+            include: [
                 {
-
-                    include: [
-
-                        {
-                            model: Client,
-                            as: 'client',
-                            attributes: [
-                                'client_id',
-                                'client_name',
-                                'status'
-                            ]
-                        },
-
-                        {
-                            model: Portfolio,
-                            as: 'portfolio',
-                            attributes: [
-                                'portfolio_id',
-                                'portfolio_name',
-                                'status'
-                            ]
-                        },
-
-                        {
-                            model: Agent,
-                            as: 'agent',
-                            attributes: [
-                                'agent_id',
-                                'first_name',
-                                'last_name',
-                                'extension_number',
-                                'status'
-                            ]
-                        }
-
-                    ]
-
+                    model: Client,
+                    as: 'client',
+                    attributes: ['client_id', 'client_name', 'status']
+                },
+                {
+                    model: Portfolio,
+                    as: 'portfolio',
+                    attributes: ['portfolio_id', 'portfolio_name', 'status']
+                },
+                {
+                    model: Agent,
+                    as: 'agent',
+                    attributes: [
+                        'agent_id',
+                        'first_name',
+                        'last_name',
+                        'extension_number',
+                        'status'
+                    ],
+                    required: false
                 }
-            );
-
+            ]
+        });
 
         return res.status(200).json({
-
             success: true,
-
-            message:
-                'Account assigned to agent successfully',
-
-            data:
-                updatedAccount
-
+            message: 'Account assigned to agent successfully',
+            data: updatedAccount
         });
-
     } catch (error) {
-
-        console.error(
-            'Assign account error:',
-            error
-        );
+        console.error('Assign account error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
     }
 };
-
 
 // =========================
 // GET MY CASES
 // =========================
-
 const getMyCases = async (req, res) => {
     try {
-
-        // Find the agent linked to
-        // the logged-in user.
-
-        const agent =
-            await Agent.findOne({
-
-                where: {
-
-                    user_id:
-                        req.user.userId,
-
-                    tenant_id:
-                        req.user.tenantId
-
-                }
-
-            });
-
-
-        if (!agent) {
-
-            return res.status(404).json({
-
-                success: false,
-
-                message:
-                    'Agent profile not found for this user'
-
-            });
-
-        }
-
-
-        // Find accounts assigned
-        // to this agent.
-
-        const accounts =
-            await Account.findAll({
-
-                where: {
-
-                    tenant_id:
-                        req.user.tenantId,
-
-                    assigned_agent_id:
-                        agent.agent_id
-
-                },
-
-                include: [
-
-                    {
-                        model: Client,
-                        as: 'client',
-                        attributes: [
-                            'client_id',
-                            'client_name',
-                            'status'
-                        ]
-                    },
-
-                    {
-                        model: Portfolio,
-                        as: 'portfolio',
-                        attributes: [
-                            'portfolio_id',
-                            'portfolio_name',
-                            'status'
-                        ]
-                    },
-
-                    {
-                        model: Agent,
-                        as: 'agent',
-                        attributes: [
-                            'agent_id',
-                            'first_name',
-                            'last_name',
-                            'extension_number',
-                            'status'
-                        ]
-                    }
-
-                ],
-
-                order: [
-
-                    ['next_action_date', 'ASC'],
-
-                    ['createdAt', 'DESC']
-
-                ]
-
-            });
-
-
-        return res.status(200).json({
-
-            success: true,
-
-            agent: {
-
-                agent_id:
-                    agent.agent_id,
-
-                first_name:
-                    agent.first_name,
-
-                last_name:
-                    agent.last_name,
-
-                extension_number:
-                    agent.extension_number,
-
-                status:
-                    agent.status
-
-            },
-
-            total_cases:
-                accounts.length,
-
-            data:
-                accounts
-
+        const agent = await Agent.findOne({
+            where: {
+                user_id: req.user.userId,
+                tenant_id: req.user.tenantId
+            }
         });
 
-    } catch (error) {
+        if (!agent) {
+            return res.status(404).json({
+                success: false,
+                message: 'Agent profile not found for this user'
+            });
+        }
 
-        console.error(
-            'Get my cases error:',
-            error
-        );
+        const accounts = await Account.findAll({
+            where: {
+                tenant_id: req.user.tenantId,
+                assigned_agent_id: agent.agent_id
+            },
+            include: [
+                {
+                    model: Client,
+                    as: 'client',
+                    attributes: ['client_id', 'client_name', 'status']
+                },
+                {
+                    model: Portfolio,
+                    as: 'portfolio',
+                    attributes: ['portfolio_id', 'portfolio_name', 'status']
+                },
+                {
+                    model: Agent,
+                    as: 'agent',
+                    attributes: [
+                        'agent_id',
+                        'first_name',
+                        'last_name',
+                        'extension_number',
+                        'status'
+                    ],
+                    required: false
+                }
+            ],
+            order: [
+                ['next_action_date', 'ASC'],
+                ['createdAt', 'DESC']
+            ]
+        });
+
+        return res.status(200).json({
+            success: true,
+            agent: {
+                agent_id: agent.agent_id,
+                first_name: agent.first_name,
+                last_name: agent.last_name,
+                extension_number: agent.extension_number,
+                status: agent.status
+            },
+            total_cases: accounts.length,
+            data: accounts
+        });
+    } catch (error) {
+        console.error('Get my cases error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
     }
 };
-
 
 // =========================
 // BULK UPLOAD ACCOUNTS
@@ -883,1669 +502,831 @@ const getMyCases = async (req, res) => {
 
 const bulkUploadAccounts = async (req, res) => {
     try {
-
-        // =========================
-        // CHECK FILE
-        // =========================
-
         if (!req.file) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Excel or CSV file is required'
-
+                message: 'Excel or CSV file is required'
             });
-
         }
 
-
-        // =========================
-        // CHECK PORTFOLIO
-        // =========================
-
-        const { portfolio_id } =
-            req.body;
-
+        const { portfolio_id } = req.body;
+        const tenantId = req.user.tenantId;
 
         if (!portfolio_id) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Portfolio is required'
-
+                message: 'Portfolio is required'
             });
-
         }
-
-
-        // =========================
-        // GET TENANT
-        // =========================
-
-        const tenantId =
-            req.user.tenantId;
-
 
         if (!tenantId) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Tenant information is missing'
-
+                message: 'Tenant information is missing'
             });
-
         }
 
+        const XLSX = require('xlsx');
 
-        // =========================
-        // LOAD XLSX
-        // =========================
+        const workbook = XLSX.read(req.file.buffer, {
+            type: 'buffer',
+            cellDates: false
+        });
 
-        const XLSX =
-            require('xlsx');
+        const sheetName = workbook.SheetNames[0];
 
+        if (!sheetName) {
+            return res.status(400).json({
+                success: false,
+                message: 'The uploaded file contains no worksheet'
+            });
+        }
 
-        // =========================
-        // READ FILE
-        // =========================
+        const worksheet = workbook.Sheets[sheetName];
 
-        const workbook =
-            XLSX.read(
-                req.file.buffer,
-                {
-                    type: 'buffer',
-                    cellDates: false
-                }
-            );
-
-
-        const sheetName =
-            workbook.SheetNames[0];
-
-
-        const worksheet =
-            workbook.Sheets[sheetName];
-
-
-        const rows =
-            XLSX.utils.sheet_to_json(
-                worksheet,
-                {
-                    defval: null,
-                    raw: true
-                }
-            );
-
+        const rows = XLSX.utils.sheet_to_json(worksheet, {
+            defval: null,
+            raw: true
+        });
 
         if (!rows.length) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'The uploaded file contains no data'
-
+                message: 'The uploaded file contains no data'
             });
-
         }
 
-
-        // =========================
-        // CHECK PORTFOLIO
-        // =========================
-
-        const portfolio =
-            await Portfolio.findByPk(
-                portfolio_id
-            );
-
-
-        if (!portfolio) {
-
-            return res.status(404).json({
-
-                success: false,
-
-                message:
-                    'Portfolio not found'
-
-            });
-
-        }
-
-
-        // Portfolio must belong to
-        // logged-in user's tenant.
+        const portfolio = await Portfolio.findByPk(portfolio_id);
 
         if (
-            Number(portfolio.tenant_id) !==
-            Number(tenantId)
+            !portfolio ||
+            Number(portfolio.tenant_id) !== Number(tenantId)
         ) {
-
-            return res.status(403).json({
-
-                success: false,
-
-                message:
-                    'Portfolio does not belong to your tenant'
-
-            });
-
-        }
-
-
-        // =========================
-        // CHECK CLIENT
-        // =========================
-
-        const client =
-            await Client.findByPk(
-                portfolio.client_id
-            );
-
-
-        if (!client) {
-
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Client linked to portfolio not found'
-
+                message: 'Portfolio not found in your tenant'
             });
-
         }
 
+        const client = await Client.findByPk(portfolio.client_id);
 
         if (
-            Number(client.tenant_id) !==
-            Number(tenantId)
+            !client ||
+            Number(client.tenant_id) !== Number(tenantId)
         ) {
-
-            return res.status(403).json({
-
+            return res.status(404).json({
                 success: false,
-
-                message:
-                    'Client does not belong to your tenant'
-
+                message: 'Client linked to this portfolio was not found in your tenant'
             });
-
         }
-
-
-        // =========================
-        // HELPER FUNCTIONS
-        // =========================
 
         const cleanHeader = (header) => {
-
-            if (!header) {
-                return '';
-            }
+            if (!header) return '';
 
             return String(header)
+                .replace(/^\uFEFF/, '')
                 .replace(/\u00A0/g, ' ')
                 .trim()
-                .replace(/\s+/g, ' ');
-
+                .replace(/\s+/g, ' ')
+                .toLowerCase()
+                .replace(/[_-]+/g, ' ')
+                .replace(/[^\w\s]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
         };
-
 
         const cleanValue = (value) => {
-
-            if (
-                value === null ||
-                value === undefined
-            ) {
-
+            if (value === null || value === undefined) {
                 return null;
-
             }
 
-            return String(value).trim();
+            const cleaned = String(value).trim();
 
+            return cleaned === '' ? null : cleaned;
         };
-
 
         const convertExcelDate = (value) => {
-
             if (
                 value === null ||
                 value === undefined ||
                 value === ''
             ) {
-
                 return null;
-
             }
-
 
             if (value instanceof Date) {
-
-                return value;
-
+                return Number.isNaN(value.getTime()) ? null : value;
             }
 
-
-            if (
-                typeof value === 'number' &&
-                value > 0
-            ) {
-
-                const excelEpoch =
-                    new Date(
-                        Date.UTC(
-                            1899,
-                            11,
-                            30
-                        )
-                    );
-
-
-                const milliseconds =
-                    value *
-                    24 *
-                    60 *
-                    60 *
-                    1000;
-
-
+            if (typeof value === 'number' && value > 0) {
                 return new Date(
-                    excelEpoch.getTime() +
-                    milliseconds
+                    Date.UTC(1899, 11, 30) +
+                    value * 86400000
                 );
-
             }
 
+            const parsed = new Date(value);
 
-            const parsed =
-                new Date(value);
-
-
-            if (
-                !isNaN(
-                    parsed.getTime()
-                )
-            ) {
-
-                return parsed;
-
-            }
-
-
-            return null;
-
+            return Number.isNaN(parsed.getTime()) ? null : parsed;
         };
 
-
-        const convertNumber = (value) => {
-
+        const convertNumber = (value, fieldName) => {
             if (
                 value === null ||
                 value === undefined ||
                 value === ''
             ) {
-
                 return 0;
-
             }
 
+            const number = Number(value);
 
-            const number =
-                Number(value);
+            if (!Number.isFinite(number)) {
+                throw new Error(`${fieldName} must be a valid number`);
+            }
 
-
-            return isNaN(number)
-                ? 0
-                : number;
-
+            return number;
         };
 
-
-        // =========================
-        // IMPORT RESULTS
-        // =========================
-
         const successfulRows = [];
-
         const failedRows = [];
+        const skippedDuplicates = [];
 
-
-        // =========================
-        // PROCESS ROWS
-        // =========================
-
-        for (
-            let index = 0;
-            index < rows.length;
-            index++
-        ) {
-
-            const originalRow =
-                rows[index];
-
-
-            const excelRowNumber =
-                index + 2;
-
+        for (let index = 0; index < rows.length; index++) {
+            const originalRow = rows[index];
+            const excelRowNumber = index + 2;
 
             try {
-
-                // =========================
-                // NORMALIZE HEADERS
-                // =========================
-
                 const row = {};
 
+                Object.keys(originalRow).forEach((header) => {
+                    row[cleanHeader(header)] = originalRow[header];
+                });
 
-                Object.keys(originalRow)
-                    .forEach((header) => {
+                const getValue = (...headers) => {
+                    for (const header of headers) {
+                        const key = cleanHeader(header);
+                        const value = row[key];
 
-                        const cleanedHeader =
-                            cleanHeader(header);
+                        if (
+                            value !== null &&
+                            value !== undefined &&
+                            String(value).trim() !== ''
+                        ) {
+                            return value;
+                        }
+                    }
 
-                        row[cleanedHeader] =
-                            originalRow[header];
+                    return null;
+                };
 
-                    });
+                const accountNumber = cleanValue(getValue(
+                    'Accounts Account Number',
+                    'Account Number',
+                    'Account No',
+                    'Account No.',
+                    'Account Number ID',
+                    'account_number',
+                    'accountnumber'
+                ));
 
+                const customerName = cleanValue(getValue(
+                    'Accounts Customer Name',
+                    'Customer Name',
+                    'Full Name',
+                    'Customer Full Name',
+                    'Debtor Name',
+                    'Client Name',
+                    'customer_name',
+                    'customername'
+                ));
 
-                // =========================
-                // GET VALUES
-                // =========================
+                const angazaId = cleanValue(getValue(
+                    'Accounts Angaza ID',
+                    'Angaza ID',
+                    'angaza_id'
+                ));
 
-                const accountNumber =
-                    cleanValue(
-                        row[
-                            'Accounts Account Number'
-                        ]
-                    );
+                const randomisedId = cleanValue(getValue(
+                    'Accounts Randomised ID',
+                    'Randomised ID',
+                    'Randomized ID',
+                    'randomised_id',
+                    'randomized_id'
+                ));
 
+                const region = cleanValue(getValue(
+                    'Accounts Region',
+                    'Region'
+                ));
 
-                const angazaId =
-                    cleanValue(
-                        row[
-                            'Accounts Angaza ID'
-                        ]
-                    );
+                const area = cleanValue(getValue(
+                    'Accounts Area',
+                    'Area',
+                    'Location Area'
+                ));
 
+                const registrationDate = convertExcelDate(getValue(
+                    'Accounts Registration Date Date',
+                    'Accounts Registration Date',
+                    'Registration Date',
+                    'Registration Date Date',
+                    'registration_date'
+                ));
 
-                const randomisedId =
-                    cleanValue(
-                        row[
-                            'Accounts Randomised ID'
-                        ]
-                    );
+                const productName = cleanValue(getValue(
+                    'Accounts Product Name',
+                    'Product Name',
+                    'Product',
+                    'product_name'
+                ));
 
+                const percentPaidOff = convertNumber(getValue(
+                    'Accounts Percent Paid Off',
+                    'Percent Paid Off',
+                    'Percentage Paid Off',
+                    'percent_paid_off'
+                ), 'Percent paid off');
 
-                const region =
-                    cleanValue(
-                        row[
-                            'Accounts Region'
-                        ]
-                    );
+                const daysDisabled = convertNumber(getValue(
+                    'Accounts Days Disabled',
+                    'Days Disabled',
+                    'Days in Arrears',
+                    'days_disabled'
+                ), 'Days disabled');
 
+                const currentBalance = convertNumber(getValue(
+                    'Accounts Balance to Collect',
+                    'Balance to Collect',
+                    'Outstanding Balance',
+                    'Current Balance',
+                    'Debt Balance',
+                    'current_balance'
+                ), 'Balance to collect');
 
-                const area =
-                    cleanValue(
-                        row[
-                            'Accounts Area'
-                        ]
-                    );
+                const totalPaid = convertNumber(getValue(
+                    'Accounts Total Paid',
+                    'Total Paid',
+                    'Total Payments',
+                    'total_paid'
+                ), 'Total paid');
 
+                const customerPhone = cleanValue(getValue(
+                    'Accounts Customer Phone Number',
+                    'Customer Phone Number',
+                    'Customer Phone',
+                    'Phone Number',
+                    'Phone',
+                    'customer_phone'
+                ));
 
-                const registrationDate =
-                    convertExcelDate(
-                        row[
-                            'Accounts Registration Date Date'
-                        ]
-                    );
+                const secondaryPhone = cleanValue(getValue(
+                    'Accounts Customer Secondary Phone Number',
+                    'Customer Secondary Phone Number',
+                    'Secondary Phone Number',
+                    'Alternative Phone',
+                    'secondary_phone'
+                ));
 
+                const identificationNumber = cleanValue(getValue(
+                    'Accounts Customer Identification Number',
+                    'Customer Identification Number',
+                    'Identification Number',
+                    'National ID',
+                    'ID Number',
+                    'identification_number'
+                ));
 
-                const productName =
-                    cleanValue(
-                        row[
-                            'Accounts Product Name'
-                        ]
-                    );
+                const alternateContact1 = cleanValue(getValue(
+                    'Alternate Best Payment Contacts First Best Alternate Contact',
+                    'First Best Alternate Contact',
+                    'Alternate Contact 1',
+                    'alternate_contact_1'
+                ));
 
+                const alternateContact2 = cleanValue(getValue(
+                    'Alternate Best Payment Contacts Second Best Alternate Contact',
+                    'Second Best Alternate Contact',
+                    'Alternate Contact 2',
+                    'alternate_contact_2'
+                ));
 
-                const percentPaidOff =
-                    convertNumber(
-                        row[
-                            'Accounts Percent Paid Off'
-                        ]
-                    );
+                const alternateContact3 = cleanValue(getValue(
+                    'Alternate Best Payment Contacts Third Best Alternate Contact',
+                    'Third Best Alternate Contact',
+                    'Alternate Contact 3',
+                    'alternate_contact_3'
+                ));
 
+                const alternateContact4 = cleanValue(getValue(
+                    'Alternate Best Payment Contacts Fourth Best Alternate Contact',
+                    'Fourth Best Alternate Contact',
+                    'Alternate Contact 4',
+                    'alternate_contact_4'
+                ));
 
-                const daysDisabled =
-                    convertNumber(
-                        row[
-                            'Accounts Days Disabled'
-                        ]
-                    );
-
-
-                const currentBalance =
-                    convertNumber(
-                        row[
-                            'Accounts Balance to Collect'
-                        ]
-                    );
-
-
-                const totalPaid =
-                    convertNumber(
-                        row[
-                            'Accounts Total Paid'
-                        ]
-                    );
-
-
-                const customerName =
-                    cleanValue(
-                        row[
-                            'Accounts Customer Name'
-                        ]
-                    );
-
-
-                const customerPhone =
-                    cleanValue(
-                        row[
-                            'Accounts Customer Phone Number'
-                        ]
-                    );
-
-
-                const secondaryPhone =
-                    cleanValue(
-                        row[
-                            'Accounts Customer Secondary Phone Number'
-                        ]
-                    );
-
-
-                const identificationNumber =
-                    cleanValue(
-                        row[
-                            'Accounts Customer Identification Number'
-                        ]
-                    );
-
-
-                const alternateContact1 =
-                    cleanValue(
-                        row[
-                            'Alternate Best Payment Contacts First Best Alternate Contact'
-                        ]
-                    );
-
-
-                const alternateContact2 =
-                    cleanValue(
-                        row[
-                            'Alternate Best Payment Contacts Second Best Alternate Contact'
-                        ]
-                    );
-
-
-                const alternateContact3 =
-                    cleanValue(
-                        row[
-                            'Alternate Best Payment Contacts Third Best Alternate Contact'
-                        ]
-                    );
-
-
-                const alternateContact4 =
-                    cleanValue(
-                        row[
-                            'Alternate Best Payment Contacts Fourth Best Alternate Contact'
-                        ]
-                    );
-
-
-                const alternateContact5 =
-                    cleanValue(
-                        row[
-                            'Alternate Best Payment Contacts Fifth Best Alternate Contact'
-                        ]
-                    );
-
-
-                // =========================
-                // VALIDATION
-                // =========================
+                const alternateContact5 = cleanValue(getValue(
+                    'Alternate Best Payment Contacts Fifth Best Alternate Contact',
+                    'Fifth Best Alternate Contact',
+                    'Alternate Contact 5',
+                    'alternate_contact_5'
+                ));
 
                 if (!customerName) {
-
-                    throw new Error(
-                        'Customer name is required'
-                    );
-
+                    throw new Error('Customer name is required');
                 }
-
 
                 if (!accountNumber) {
-
-                    throw new Error(
-                        'Account number is required'
-                    );
-
+                    throw new Error('Account number is required');
                 }
 
+                if (percentPaidOff < 0 || percentPaidOff > 100) {
+                    throw new Error(
+                        'Percent paid off must be between 0 and 100'
+                    );
+                }
 
-                // =========================
-                // CREATE ACCOUNT
-                // =========================
+                if (!Number.isInteger(daysDisabled) || daysDisabled < 0) {
+                    throw new Error(
+                        'Days disabled must be a non-negative whole number'
+                    );
+                }
 
-                const account =
-                    await Account.create({
+                if (currentBalance < 0 || totalPaid < 0) {
+                    throw new Error(
+                        'Balance and total paid cannot be negative'
+                    );
+                }
 
-                        tenant_id:
-                            tenantId,
+                const existingAccount = await Account.findOne({
+                    where: {
+                        tenant_id: tenantId,
+                        portfolio_id: portfolio.portfolio_id,
+                        account_number: accountNumber
+                    }
+                });
 
-                        client_id:
-                            portfolio.client_id,
-
-                        portfolio_id:
-                            portfolio.portfolio_id,
-
-                        account_number:
-                            accountNumber,
-
-                        cfid:
-                            null,
-
-                        angaza_id:
-                            angazaId,
-
-                        randomised_id:
-                            randomisedId,
-
-                        region,
-
-                        area,
-
-                        registration_date:
-                            registrationDate,
-
-                        product_name:
-                            productName,
-
-                        percent_paid_off:
-                            percentPaidOff,
-
-                        days_disabled:
-                            daysDisabled,
-
-                        debt_amount:
-                            currentBalance,
-
-                        total_paid:
-                            totalPaid,
-
-                        current_balance:
-                            currentBalance,
-
-                        customer_name:
-                            customerName,
-
-                        customer_phone:
-                            customerPhone,
-
-                        secondary_phone:
-                            secondaryPhone,
-
-                        identification_number:
-                            identificationNumber,
-
-                        email:
-                            null,
-
-                        address:
-                            null,
-
-                        alternate_contact_1:
-                            alternateContact1,
-
-                        alternate_contact_2:
-                            alternateContact2,
-
-                        alternate_contact_3:
-                            alternateContact3,
-
-                        alternate_contact_4:
-                            alternateContact4,
-
-                        alternate_contact_5:
-                            alternateContact5,
-
-                        assigned_agent_id:
-                            null,
-
-                        collection_status:
-                            'NO_STATUS',
-
-                        next_action_date:
-                            null
-
+                if (existingAccount) {
+                    skippedDuplicates.push({
+                        row: excelRowNumber,
+                        account_number: accountNumber,
+                        customer_name: customerName,
+                        reason: 'Account number already exists in this portfolio'
                     });
 
+                    continue;
+                }
 
-                // =========================
-                // SUCCESS
-                // =========================
+                const account = await Account.create({
+                    tenant_id: tenantId,
+                    client_id: portfolio.client_id,
+                    portfolio_id: portfolio.portfolio_id,
+                    account_number: accountNumber,
+                    cfid: null,
+                    angaza_id: angazaId,
+                    randomised_id: randomisedId,
+                    region,
+                    area,
+                    registration_date: registrationDate,
+                    product_name: productName,
+                    percent_paid_off: percentPaidOff,
+                    days_disabled: daysDisabled,
+                    debt_amount: currentBalance,
+                    total_paid: totalPaid,
+                    current_balance: currentBalance,
+                    customer_name: customerName,
+                    customer_phone: customerPhone,
+                    secondary_phone: secondaryPhone,
+                    identification_number: identificationNumber,
+                    email: null,
+                    address: null,
+                    alternate_contact_1: alternateContact1,
+                    alternate_contact_2: alternateContact2,
+                    alternate_contact_3: alternateContact3,
+                    alternate_contact_4: alternateContact4,
+                    alternate_contact_5: alternateContact5,
+                    assigned_agent_id: null,
+                    collection_status: 'NO_STATUS',
+                    next_action_date: null
+                });
 
                 successfulRows.push({
-
-                    row:
-                        excelRowNumber,
-
-                    account_id:
-                        account.account_id,
-
-                    account_number:
-                        account.account_number,
-
-                    customer_name:
-                        account.customer_name
-
+                    row: excelRowNumber,
+                    account_id: account.account_id,
+                    account_number: account.account_number,
+                    customer_name: account.customer_name
                 });
-
-
             } catch (rowError) {
+                const originalHeaders = Object.keys(originalRow);
 
-                // =========================
-                // FAILED ROW
-                // =========================
+                const findOriginalValue = (terms) => {
+                    const header = originalHeaders.find((item) => {
+                        const normalized = cleanHeader(item);
+                        return terms.some((term) =>
+                            normalized.includes(cleanHeader(term))
+                        );
+                    });
+
+                    return header ? originalRow[header] : null;
+                };
 
                 failedRows.push({
-
-                    row:
-                        excelRowNumber,
-
-                    customer_name:
-                        originalRow[
-                            'Accounts Customer Name'
-                        ] || null,
-
-                    account_number:
-                        originalRow[
-                            'Accounts Account Number'
-                        ] || null,
-
-                    error:
-                        rowError.message
-
+                    row: excelRowNumber,
+                    customer_name: cleanValue(
+                        findOriginalValue(['customer name', 'full name', 'debtor name'])
+                    ),
+                    account_number: cleanValue(
+                        findOriginalValue(['account number', 'account no'])
+                    ),
+                    error: rowError.message
                 });
-
             }
-
         }
 
-
-        // =========================
-        // RETURN RESULT
-        // =========================
-
         return res.status(200).json({
-
             success: true,
-
-            message:
-                'Bulk account upload completed',
-
+            message: 'Bulk account upload completed',
             summary: {
-
-                total_rows:
-                    rows.length,
-
-                successful:
-                    successfulRows.length,
-
-                failed:
-                    failedRows.length
-
+                total_rows: rows.length,
+                successful: successfulRows.length,
+                failed: failedRows.length,
+                skipped_duplicates: skippedDuplicates.length
             },
-
             portfolio: {
-
-                portfolio_id:
-                    portfolio.portfolio_id,
-
-                portfolio_name:
-                    portfolio.portfolio_name
-
+                portfolio_id: portfolio.portfolio_id,
+                portfolio_name: portfolio.portfolio_name
             },
-
             client: {
-
-                client_id:
-                    client.client_id,
-
-                client_name:
-                    client.client_name
-
+                client_id: client.client_id,
+                client_name: client.client_name
             },
-
-            successful_rows:
-                successfulRows,
-
-            failed_rows:
-                failedRows
-
+            successful_rows: successfulRows,
+            failed_rows: failedRows,
+            skipped_duplicates: skippedDuplicates
         });
-
-
     } catch (error) {
-
-        console.error(
-            'Bulk upload error:',
-            error
-        );
-
+        console.error('Bulk upload error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error',
-
-            error:
-                error.message
-
+            message: 'Internal server error',
+            error: error.message
         });
-
     }
 };
 
 
 // =========================
-// BULK ASSIGN ACCOUNTS
-// TO ONE AGENT
+// BULK ASSIGN ACCOUNTS TO ONE AGENT
 // =========================
-
 const bulkAssignAccountsToAgent = async (req, res) => {
     try {
+        const { account_ids, agent_id } = req.body;
+        const tenantId = req.user.tenantId;
 
-        const {
-            account_ids,
-            agent_id
-        } = req.body;
-
-
-        // =========================
-        // VALIDATION
-        // =========================
-
-        if (
-            !Array.isArray(account_ids) ||
-            account_ids.length === 0
-        ) {
-
+        if (!Array.isArray(account_ids) || account_ids.length === 0) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'account_ids must be a non-empty array'
-
+                message: 'account_ids must be a non-empty array'
             });
-
         }
-
 
         if (!agent_id) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Agent is required'
-
+                message: 'Agent is required'
             });
-
         }
-
-
-        // =========================
-        // GET TENANT
-        // =========================
-
-        const tenantId =
-            req.user.tenantId;
-
 
         if (!tenantId) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Tenant information is missing'
-
+                message: 'Tenant information is missing'
             });
-
         }
 
+        const agent = await Agent.findByPk(agent_id);
 
-        // =========================
-        // CHECK AGENT
-        // =========================
-
-        const agent =
-            await Agent.findByPk(
-                agent_id
-            );
-
-
-        if (!agent) {
-
+        if (!agent || Number(agent.tenant_id) !== Number(tenantId)) {
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Agent not found'
-
+                message: 'Agent not found in your tenant'
             });
-
         }
-
-
-        if (
-            Number(agent.tenant_id) !==
-            Number(tenantId)
-        ) {
-
-            return res.status(403).json({
-
-                success: false,
-
-                message:
-                    'Agent does not belong to your tenant'
-
-            });
-
-        }
-
 
         if (agent.is_active === false) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Cannot assign accounts to an inactive agent'
-
+                message: 'Cannot assign accounts to an inactive agent'
             });
-
         }
 
+        const accounts = await Account.findAll({
+            where: {
+                account_id: { [Op.in]: account_ids },
+                tenant_id: tenantId
+            }
+        });
 
-        // =========================
-        // FIND ACCOUNTS
-        // =========================
+        const foundIds = accounts.map(
+            account => Number(account.account_id)
+        );
 
-        const accounts =
-            await Account.findAll({
+        const missingIds = account_ids.filter(
+            id => !foundIds.includes(Number(id))
+        );
 
-                where: {
-
-                    account_id:
-                        account_ids,
-
-                    tenant_id:
-                        tenantId
-
-                }
-
-            });
-
-
-        // =========================
-        // CHECK ALL ACCOUNTS
-        // =========================
-
-        const foundAccountIds =
-            accounts.map(
-                account =>
-                    Number(
-                        account.account_id
-                    )
-            );
-
-
-        const missingAccountIds =
-            account_ids.filter(
-                id =>
-                    !foundAccountIds.includes(
-                        Number(id)
-                    )
-            );
-
-
-        if (
-            missingAccountIds.length > 0
-        ) {
-
+        if (missingIds.length > 0) {
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Some accounts were not found',
-
-                missing_account_ids:
-                    missingAccountIds
-
+                message: 'Some accounts were not found',
+                missing_account_ids: missingIds
             });
-
         }
-
-
-        // =========================
-        // ASSIGN ACCOUNTS
-        // =========================
 
         await Account.update(
-
-            {
-                assigned_agent_id:
-                    agent.agent_id
-            },
-
+            { assigned_agent_id: agent.agent_id },
             {
                 where: {
-
-                    account_id:
-                        account_ids,
-
-                    tenant_id:
-                        tenantId
-
+                    account_id: { [Op.in]: account_ids },
+                    tenant_id: tenantId
                 }
-
             }
-
         );
 
-
-        // =========================
-        // GET UPDATED ACCOUNTS
-        // =========================
-
-        const updatedAccounts =
-            await Account.findAll({
-
-                where: {
-
-                    account_id:
-                        account_ids,
-
-                    tenant_id:
-                        tenantId
-
-                },
-
-                attributes: [
-
-                    'account_id',
-                    'account_number',
-                    'customer_name',
-                    'assigned_agent_id'
-
-                ]
-
-            });
-
+        const updatedAccounts = await Account.findAll({
+            where: {
+                account_id: { [Op.in]: account_ids },
+                tenant_id: tenantId
+            },
+            attributes: [
+                'account_id',
+                'account_number',
+                'customer_name',
+                'assigned_agent_id'
+            ]
+        });
 
         return res.status(200).json({
-
             success: true,
-
-            message:
-                'Accounts assigned to agent successfully',
-
+            message: 'Accounts assigned to agent successfully',
             summary: {
-
-                total_accounts:
-                    updatedAccounts.length
-
+                total_accounts: updatedAccounts.length
             },
-
             agent: {
-
-                agent_id:
-                    agent.agent_id,
-
-                first_name:
-                    agent.first_name,
-
-                last_name:
-                    agent.last_name,
-
-                extension_number:
-                    agent.extension_number
-
+                agent_id: agent.agent_id,
+                first_name: agent.first_name,
+                last_name: agent.last_name,
+                extension_number: agent.extension_number
             },
-
-            accounts:
-                updatedAccounts
-
+            accounts: updatedAccounts
         });
-
     } catch (error) {
-
-        console.error(
-            'Bulk assign accounts error:',
-            error
-        );
+        console.error('Bulk assign accounts error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error',
-
-            error:
-                error.message
-
+            message: 'Internal server error',
+            error: error.message
         });
-
     }
 };
-
 
 // =========================
 // BULK DISTRIBUTE ACCOUNTS
-// TO MULTIPLE AGENTS
 // =========================
-
-const bulkDistributeAccountsToAgents = async (
-    req,
-    res
-) => {
+const bulkDistributeAccountsToAgents = async (req, res) => {
     try {
+        const { account_ids, agent_ids } = req.body;
+        const tenantId = req.user.tenantId;
 
-        const {
-            account_ids,
-            agent_ids
-        } = req.body;
-
-
-        // =========================
-        // VALIDATION
-        // =========================
-
-        if (
-            !Array.isArray(account_ids) ||
-            account_ids.length === 0
-        ) {
-
+        if (!Array.isArray(account_ids) || account_ids.length === 0) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Account IDs are required'
-
+                message: 'Account IDs are required'
             });
-
         }
 
-
-        if (
-            !Array.isArray(agent_ids) ||
-            agent_ids.length === 0
-        ) {
-
+        if (!Array.isArray(agent_ids) || agent_ids.length === 0) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Agent IDs are required'
-
+                message: 'Agent IDs are required'
             });
-
         }
-
-
-        const tenantId =
-            req.user.tenantId;
-
 
         if (!tenantId) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'Tenant information is missing'
-
+                message: 'Tenant information is missing'
             });
-
         }
 
+        const uniqueAgentIds = [...new Set(agent_ids.map(Number))];
+        const uniqueAccountIds = [...new Set(account_ids.map(Number))];
 
-        // =========================
-        // FIND AGENTS
-        // =========================
+        const agents = await Agent.findAll({
+            where: {
+                agent_id: { [Op.in]: uniqueAgentIds },
+                tenant_id: tenantId
+            },
+            order: [['agent_id', 'ASC']]
+        });
 
-        const agents =
-            await Agent.findAll({
-
-                where: {
-
-                    agent_id:
-                        agent_ids,
-
-                    tenant_id:
-                        tenantId
-
-                },
-
-                order: [
-
-                    ['agent_id', 'ASC']
-
-                ]
-
-            });
-
-
-        if (
-            agents.length !==
-            agent_ids.length
-        ) {
-
+        if (agents.length !== uniqueAgentIds.length) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'One or more agents do not belong to your tenant'
-
+                message: 'One or more agents do not belong to your tenant'
             });
-
         }
 
-
-        // =========================
-        // CHECK AGENTS ACTIVE
-        // =========================
-
-        const inactiveAgent =
-            agents.find(
-                agent =>
-                    agent.is_active === false
-            );
-
+        const inactiveAgent = agents.find(
+            agent => agent.is_active === false
+        );
 
         if (inactiveAgent) {
-
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    `Agent ${inactiveAgent.agent_id} is inactive`
-
+                message: `Agent ${inactiveAgent.agent_id} is inactive`
             });
-
         }
 
+        const accounts = await Account.findAll({
+            where: {
+                account_id: { [Op.in]: uniqueAccountIds },
+                tenant_id: tenantId
+            },
+            order: [['account_id', 'ASC']]
+        });
 
-        // =========================
-        // FIND ACCOUNTS
-        // =========================
-
-        const accounts =
-            await Account.findAll({
-
-                where: {
-
-                    account_id:
-                        account_ids,
-
-                    tenant_id:
-                        tenantId
-
-                },
-
-                order: [
-
-                    ['account_id', 'ASC']
-
-                ]
-
-            });
-
-
-        if (
-            accounts.length !==
-            account_ids.length
-        ) {
-
+        if (accounts.length !== uniqueAccountIds.length) {
             return res.status(400).json({
-
                 success: false,
-
-                message:
-                    'One or more accounts do not belong to your tenant'
-
+                message: 'One or more accounts do not belong to your tenant'
             });
-
         }
-
-
-        // =========================
-        // DISTRIBUTE ACCOUNTS
-        // =========================
 
         const assignments = [];
 
-
-        for (
-            let index = 0;
-            index < accounts.length;
-            index++
-        ) {
-
-            const account =
-                accounts[index];
-
-
-            // Round-robin distribution
-
-            const agent =
-                agents[
-                    index % agents.length
-                ];
-
+        for (let index = 0; index < accounts.length; index++) {
+            const account = accounts[index];
+            const agent = agents[index % agents.length];
 
             await account.update({
-
-                assigned_agent_id:
-                    agent.agent_id
-
+                assigned_agent_id: agent.agent_id
             });
-
 
             assignments.push({
-
-                account_id:
-                    account.account_id,
-
-                account_number:
-                    account.account_number,
-
-                customer_name:
-                    account.customer_name,
-
-                assigned_agent_id:
-                    agent.agent_id,
-
-                agent_name:
-                    `${agent.first_name} ${agent.last_name}`,
-
-                extension_number:
-                    agent.extension_number
-
+                account_id: account.account_id,
+                account_number: account.account_number,
+                customer_name: account.customer_name,
+                assigned_agent_id: agent.agent_id,
+                agent_name: `${agent.first_name} ${agent.last_name}`,
+                extension_number: agent.extension_number
             });
-
         }
 
+        const agentSummary = agents.map(agent => {
+            const assigned = assignments.filter(
+                item =>
+                    Number(item.assigned_agent_id) ===
+                    Number(agent.agent_id)
+            );
 
-        // =========================
-        // BUILD SUMMARY
-        // =========================
-
-        const agentSummary =
-            agents.map(agent => {
-
-                const assigned =
-                    assignments.filter(
-                        item =>
-                            item.assigned_agent_id ===
-                            agent.agent_id
-                    );
-
-
-                return {
-
-                    agent_id:
-                        agent.agent_id,
-
-                    first_name:
-                        agent.first_name,
-
-                    last_name:
-                        agent.last_name,
-
-                    extension_number:
-                        agent.extension_number,
-
-                    total_accounts:
-                        assigned.length
-
-                };
-
-            });
-
-
-        // =========================
-        // RETURN RESULT
-        // =========================
+            return {
+                agent_id: agent.agent_id,
+                first_name: agent.first_name,
+                last_name: agent.last_name,
+                extension_number: agent.extension_number,
+                total_accounts: assigned.length
+            };
+        });
 
         return res.status(200).json({
-
             success: true,
-
-            message:
-                'Accounts distributed among agents successfully',
-
+            message: 'Accounts distributed among agents successfully',
             summary: {
-
-                total_accounts:
-                    accounts.length,
-
-                total_agents:
-                    agents.length
-
+                total_accounts: accounts.length,
+                total_agents: agents.length
             },
-
-            agents:
-                agentSummary,
-
+            agents: agentSummary,
             assignments
-
         });
-
-
     } catch (error) {
-
-        console.error(
-            'Bulk assign accounts error:',
-            error
-        );
-
+        console.error('Bulk distribute accounts error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error',
-
-            error:
-                error.message
-
+            message: 'Internal server error',
+            error: error.message
         });
-
     }
 };
-
 
 // =========================
 // UPDATE ACCOUNT
 // =========================
-
 const updateAccount = async (req, res) => {
     try {
+        const { id } = req.params;
+        const { campaign_id } = req.body;
 
-        const { id } =
-            req.params;
-
-
-        const {
-            campaign_id
-        } = req.body;
-
-
-        // =========================
-        // FIND ACCOUNT
-        // =========================
-
-        const account =
-            await Account.findByPk(id);
-
+        const account = await Account.findByPk(id);
 
         if (!account) {
-
             return res.status(404).json({
-
                 success: false,
-
-                message:
-                    'Account not found'
-
+                message: 'Account not found'
             });
-
         }
-
-
-        // =========================
-        // TENANT ISOLATION
-        // =========================
 
         if (
             req.user.role !== 'SUPER_ADMIN' &&
-            Number(account.tenant_id) !==
-            Number(req.user.tenantId)
+            Number(account.tenant_id) !== Number(req.user.tenantId)
         ) {
-
             return res.status(403).json({
-
                 success: false,
-
-                message:
-                    'You do not have access to this account'
-
+                message: 'You do not have access to this account'
             });
-
         }
 
-
-        // =========================
-        // CHECK CAMPAIGN
-        // =========================
-
-        if (
-            campaign_id !== undefined &&
-            campaign_id !== null
-        ) {
-
-            const {
-                Campaign
-            } = require('../modules');
-
-
-            const campaign =
-                await Campaign.findByPk(
-                    campaign_id
-                );
-
+        if (campaign_id !== undefined && campaign_id !== null) {
+            const campaign = await Campaign.findByPk(campaign_id);
 
             if (!campaign) {
-
                 return res.status(404).json({
-
                     success: false,
-
-                    message:
-                        'Campaign not found'
-
+                    message: 'Campaign not found'
                 });
-
             }
 
-
-            if (
-                Number(campaign.tenant_id) !==
-                Number(account.tenant_id)
-            ) {
-
+            if (Number(campaign.tenant_id) !== Number(account.tenant_id)) {
                 return res.status(400).json({
-
                     success: false,
-
-                    message:
-                        'Campaign does not belong to this tenant'
-
+                    message: 'Campaign does not belong to this tenant'
                 });
-
             }
-
         }
 
-
-        // =========================
-        // UPDATE ACCOUNT
-        // =========================
-
-        if (
-            campaign_id !== undefined
-        ) {
-
+        if (campaign_id !== undefined) {
             account.campaign_id =
-                campaign_id === null
-                    ? null
-                    : campaign_id;
-
+                campaign_id === null ? null : campaign_id;
         }
-
 
         await account.save();
 
-
-        // =========================
-        // RETURN UPDATED ACCOUNT
-        // =========================
-
-        const updatedAccount =
-            await Account.findByPk(
-                id,
+        const updatedAccount = await Account.findByPk(id, {
+            include: [
                 {
-
-                    include: [
-
-                        {
-                            model: Client,
-                            as: 'client',
-                            attributes: [
-                                'client_id',
-                                'client_name',
-                                'status'
-                            ]
-                        },
-
-                        {
-                            model: Portfolio,
-                            as: 'portfolio',
-                            attributes: [
-                                'portfolio_id',
-                                'portfolio_name',
-                                'status'
-                            ]
-                        },
-
-                        {
-                            model: Agent,
-                            as: 'agent',
-                            attributes: [
-                                'agent_id',
-                                'first_name',
-                                'last_name',
-                                'extension_number',
-                                'status'
-                            ],
-                            required: false
-                        }
-
-                    ]
-
+                    model: Client,
+                    as: 'client',
+                    attributes: ['client_id', 'client_name', 'status']
+                },
+                {
+                    model: Portfolio,
+                    as: 'portfolio',
+                    attributes: ['portfolio_id', 'portfolio_name', 'status']
+                },
+                {
+                    model: Agent,
+                    as: 'agent',
+                    attributes: [
+                        'agent_id',
+                        'first_name',
+                        'last_name',
+                        'extension_number',
+                        'status'
+                    ],
+                    required: false
                 }
-            );
-
+            ]
+        });
 
         return res.status(200).json({
-
             success: true,
-
-            message:
-                'Account updated successfully',
-
-            data:
-                updatedAccount
-
+            message: 'Account updated successfully',
+            data: updatedAccount
         });
-
-
     } catch (error) {
-
-        console.error(
-            'Update account error:',
-            error
-        );
-
+        console.error('Update account error:', error);
 
         return res.status(500).json({
-
             success: false,
-
-            message:
-                'Internal server error'
-
+            message: 'Internal server error'
         });
-
     }
 };
-
 
 // =========================
 // EXPORTS
 // =========================
-
 module.exports = {
-
     createAccount,
-
     getAllAccounts,
-
     getAccountById,
-
     assignAccountToAgent,
-
     getMyCases,
-
     bulkUploadAccounts,
-
     bulkAssignAccountsToAgent,
-
     bulkDistributeAccountsToAgents,
-
     updateAccount
-
 };

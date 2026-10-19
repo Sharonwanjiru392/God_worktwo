@@ -167,10 +167,11 @@ const getClientById = async (req, res) => {
 };
 
 // Update Client
+
 const updateClient = async (req, res) => {
     try {
-
         const { id } = req.params;
+        const { client_name, status } = req.body;
 
         const client = await Client.findByPk(id);
 
@@ -181,8 +182,7 @@ const updateClient = async (req, res) => {
             });
         }
 
-
-        // Tenant isolation
+        // Ensure users can only update clients in their own tenant.
         if (
             req.user.role !== 'SUPER_ADMIN' &&
             Number(client.tenant_id) !== Number(req.user.tenantId)
@@ -193,31 +193,39 @@ const updateClient = async (req, res) => {
             });
         }
 
-
-        const {
-            client_name
-        } = req.body;
-
-
-        // Validate client name if provided
-        if (client_name !== undefined && !client_name.trim()) {
+        // Validate the client name if provided.
+        if (
+            client_name !== undefined &&
+            (typeof client_name !== 'string' || !client_name.trim())
+        ) {
             return res.status(400).json({
                 success: false,
                 message: 'Client name cannot be empty'
             });
         }
 
-
-        // Check duplicate name inside same tenant
+        // Validate status if provided.
         if (
-            client_name !== undefined &&
-            client_name !== client.client_name
+            status !== undefined &&
+            !['ACTIVE', 'INACTIVE'].includes(status)
         ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Invalid client status'
+            });
+        }
 
+        // Prevent duplicate client names within the same tenant.
+        const updatedName =
+            client_name !== undefined
+                ? client_name.trim()
+                : client.client_name;
+
+        if (updatedName !== client.client_name) {
             const existingClient = await Client.findOne({
                 where: {
                     tenant_id: client.tenant_id,
-                    client_name
+                    client_name: updatedName
                 }
             });
 
@@ -229,11 +237,11 @@ const updateClient = async (req, res) => {
             }
         }
 
-
+        // Save both fields when provided.
         await client.update({
-            client_name: client_name ?? client.client_name
+            client_name: updatedName,
+            status: status ?? client.status
         });
-
 
         return res.status(200).json({
             success: true,
@@ -242,7 +250,6 @@ const updateClient = async (req, res) => {
         });
 
     } catch (error) {
-
         console.error('Update client error:', error);
 
         return res.status(500).json({
@@ -251,6 +258,7 @@ const updateClient = async (req, res) => {
         });
     }
 };
+
 
 // Update Client Status
 const updateClientStatus = async (req, res) => {

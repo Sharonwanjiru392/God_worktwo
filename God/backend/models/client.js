@@ -1,42 +1,42 @@
-'use strict';
+    'use strict';
 
-module.exports = (sequelize, DataTypes) => {
+    module.exports = (sequelize, DataTypes) => {
 
-    const Client = sequelize.define('Client', {
+        const Client = sequelize.define('Client', {
 
-        client_id: {
-            type: DataTypes.INTEGER,
-            autoIncrement: true,
-            primaryKey: true,
-            allowNull: false
-        },
+            client_id: {
+                type: DataTypes.INTEGER,
+                autoIncrement: true,
+                primaryKey: true,
+                allowNull: false
+            },
 
-        tenant_id: {
-            type: DataTypes.INTEGER,
-            allowNull: false
-        },
+            tenant_id: {
+                type: DataTypes.INTEGER,
+                allowNull: false
+            },
 
-        client_name: {
-            type: DataTypes.STRING(150),
-            allowNull: false
-        },
+            client_name: {
+                type: DataTypes.STRING(150),
+                allowNull: false
+            },
 
-        status: {
-            type: DataTypes.ENUM(
-                'ACTIVE',
-                'INACTIVE'
-            ),
-            allowNull: false,
-            defaultValue: 'ACTIVE'
-        }
+            status: {
+                type: DataTypes.ENUM(
+                    'ACTIVE',
+                    'INACTIVE'
+                ),
+                allowNull: false,
+                defaultValue: 'ACTIVE'
+            }
 
-    }, {
+        }, {
 
-        tableName: 'clients',
+            tableName: 'clients',
 
-        timestamps: true
+            timestamps: true
 
-    });
+        });
 
-    return Client;
-};
+        return Client;
+    };

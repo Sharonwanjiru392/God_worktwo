@@ -11,7 +11,9 @@ const AccountModel = require('../models/account.model');
 const PaymentModel = require('../models/payment.model');
 const InteractionModel = require('../models/interaction.model');
 const AuditLogModel = require('../models/auditLog.model');
-
+const TeamModel = require('../models/team.model');
+const TeamMemberModel = require('../models/teamMember.model');
+const TeamManagerModel = require('../models/teamManager.model');
 const Campaign = require('../models/campaign.model')(
     sequelize,
     DataTypes
@@ -41,7 +43,9 @@ const SubscriptionNotification = require('../models/subscriptionNotification.mod
 // =========================
 // INITIALIZE MODELS
 // =========================
-
+const Team = TeamModel(sequelize, DataTypes);
+const TeamMember = TeamMemberModel(sequelize, DataTypes);
+const TeamManager = TeamManagerModel(sequelize, DataTypes);
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);
 const Agent = AgentModel(sequelize, DataTypes);
@@ -84,6 +88,33 @@ Agent.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+// =========================
+// TENANT → TEAMS
+// =========================
+
+Tenant.hasMany(Team, {
+    foreignKey: 'tenant_id',
+    as: 'teams'
+});
+
+Team.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+// =========================
+// TEAM → AGENTS
+// =========================
+
+Team.hasMany(Agent, {
+    foreignKey: 'team_id',
+    as: 'agents'
+});
+
+Agent.belongsTo(Team, {
+    foreignKey: 'team_id',
+    as: 'team'
+});
 // =========================
 // USER → AGENT
 // =========================
@@ -412,6 +443,50 @@ SubscriptionNotification.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+// Many-to-many relationship between teams and agents
+Team.belongsToMany(Agent, {
+    through: TeamMember,
+    foreignKey: 'team_id',
+    otherKey: 'agent_id',
+    as: 'members'
+});
+
+Agent.belongsToMany(Team, {
+    through: TeamMember,
+    foreignKey: 'agent_id',
+    otherKey: 'team_id',
+    as: 'teams'
+});
+
+// Team leader relationship
+Team.belongsTo(User, {
+    foreignKey: 'team_leader_user_id',
+    as: 'teamLeader'
+});
+
+User.hasMany(Team, {
+    foreignKey: 'team_leader_user_id',
+    as: 'ledTeams'
+});
+
+// =========================
+// TEAM → MULTIPLE MANAGERS
+// =========================
+
+Team.belongsToMany(User, {
+    through: TeamManager,
+    foreignKey: 'team_id',
+    otherKey: 'user_id',
+    as: 'teamManagers'
+});
+
+User.belongsToMany(Team, {
+    through: TeamManager,
+    foreignKey: 'user_id',
+    otherKey: 'team_id',
+    as: 'managedTeams'
+});
+
 // =========================
 // EXPORT MODELS
 // =========================
@@ -421,6 +496,9 @@ module.exports = {
     User,
     Tenant,
     Agent,
+    Team,
+    TeamMember,
+    TeamManager,
     Client,
     Portfolio,
     Account,
