@@ -1,7 +1,7 @@
-const { Portfolio, Client, Tenant, Account, Payment } = require('../modules');
+const { Portfolio, Client, Tenant, Account, Payment, Team, PortfolioTeam } = require('../modules');
 
 
-// Create Portfolio
+// Create Portfolio, Team, PortfolioTeam
 const createPortfolio = async (req, res) => {
     try {
 
@@ -106,9 +106,9 @@ const createPortfolio = async (req, res) => {
 };
 
 // Get all portfolios
+// Get all portfolios
 const getAllPortfolios = async (req, res) => {
     try {
-
         let where = {};
 
         // Super Admin can see all portfolios
@@ -127,6 +127,13 @@ const getAllPortfolios = async (req, res) => {
                         'client_name',
                         'status'
                     ]
+                },
+                {
+                    model: Team,
+                    as: 'teams',
+                    through: {
+                        attributes: []
+                    }
                 }
             ],
             order: [['createdAt', 'DESC']]
@@ -138,7 +145,6 @@ const getAllPortfolios = async (req, res) => {
         });
 
     } catch (error) {
-
         console.error('Get portfolios error:', error);
 
         return res.status(500).json({
@@ -163,6 +169,13 @@ const getPortfolioById = async (req, res) => {
                         'client_name',
                         'status'
                     ]
+                },
+                {
+                    model: Team,
+                    as: 'teams',
+                    through: {
+                        attributes: []
+                    }
                 }
             ]
         });
@@ -201,9 +214,10 @@ const getPortfolioById = async (req, res) => {
 
         const outstandingBalance = Number(balanceResult || 0);
 
-        const paymentResult = await Payment.sum('amount', {
+const paymentResult = await Payment.sum('amount', {
     where: {
-        tenant_id: portfolio.tenant_id
+        tenant_id: portfolio.tenant_id,
+        status: 'RECORDED'
     },
     include: [
         {
@@ -406,10 +420,155 @@ const updatePortfolioStatus = async (req, res) => {
         });
     }
 };
+
+ // =========================
+// ASSIGN TEAMS TO PORTFOLIO
+// =========================
+
+const assignTeamsToPortfolio = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { team_ids } = req.body;
+
+        if (!Array.isArray(team_ids)) {
+            return res.status(400).json({
+                success: false,
+                message: 'team_ids must be an array of team IDs'
+            });
+        }
+
+        const portfolio = await Portfolio.findByPk(id);
+
+        if (!portfolio) {
+            return res.status(404).json({
+                success: false,
+                message: 'Portfolio not found'
+            });
+        }
+
+        // Enforce tenant access.
+        if (
+            req.user.role !== 'SUPER_ADMIN' &&
+            Number(portfolio.tenant_id) !== Number(req.user.tenantId)
+        ) {
+            return res.status(403).json({
+                success: false,
+                message: 'You do not have access to this portfolio'
+            });
+        }
+
+        // An empty array removes all team assignments.
+        const uniqueTeamIds = [
+            ...new Set(
+                team_ids.map(Number)
+            )
+        ];
+
+        if (
+            uniqueTeamIds.some(
+                teamId => !Number.isInteger(teamId) || teamId <= 0
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: 'Every team ID must be a valid positive integer'
+            });
+        }
+
+        // Confirm every requested team belongs to this portfolio's tenant.
+        const teams = uniqueTeamIds.length
+            ? await Team.findAll({
+                where: {
+                    team_id: uniqueTeamIds,
+                    tenant_id: portfolio.tenant_id
+                }
+            })
+            : [];
+
+        if (teams.length !== uniqueTeamIds.length) {
+            return res.status(400).json({
+                success: false,
+                message: 'One or more teams do not belong to this portfolio tenant'
+            });
+        }
+
+        const inactiveTeam = teams.find(
+            team => team.status !== 'ACTIVE'
+        );
+
+        if (inactiveTeam) {
+            return res.status(400).json({
+                success: false,
+                message: `Team ${inactiveTeam.team_name} is inactive`
+            });
+        }
+
+        // Replace the portfolio's current team assignments.
+        // Existing assignments are preserved if validation fails above.
+        await Portfolio.sequelize.transaction(async (transaction) => {
+            await PortfolioTeam.destroy({
+                where: {
+                    portfolio_id: portfolio.portfolio_id,
+                    tenant_id: portfolio.tenant_id
+                },
+                transaction
+            });
+
+            if (uniqueTeamIds.length > 0) {
+                await PortfolioTeam.bulkCreate(
+                    uniqueTeamIds.map(teamId => ({
+                        tenant_id: portfolio.tenant_id,
+                        portfolio_id: portfolio.portfolio_id,
+                        team_id: teamId
+                    })),
+                    { transaction }
+                );
+            }
+        });
+
+        const updatedPortfolio = await Portfolio.findByPk(
+            portfolio.portfolio_id,
+            {
+                include: [
+                    {
+                        model: Client,
+                        as: 'client',
+                        attributes: [
+                            'client_id',
+                            'client_name',
+                            'status'
+                        ]
+                    },
+                    {
+                        model: Team,
+                        as: 'teams',
+                        through: {
+                            attributes: []
+                        }
+                    }
+                ]
+            }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: 'Portfolio teams updated successfully',
+            data: updatedPortfolio
+        });
+    } catch (error) {
+        console.error('Assign teams to portfolio error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Failed to assign teams to portfolio'
+        });
+    }
+};
 module.exports = {
     createPortfolio,
     getAllPortfolios,
     getPortfolioById,
     updatePortfolio,
-    updatePortfolioStatus
+    updatePortfolioStatus,
+    assignTeamsToPortfolio
 };

@@ -14,11 +14,19 @@ const AuditLogModel = require('../models/auditLog.model');
 const TeamModel = require('../models/team.model');
 const TeamMemberModel = require('../models/teamMember.model');
 const TeamManagerModel = require('../models/teamManager.model');
+const PortfolioTeamModel = require('../models/portfolioTeam.model');
+const CampaignTeamModel = require('../models/campaignTeam.model');
+const CampaignPortfolioModel = require('../models/campaignPortfolio.model');
+const CampaignAccountModel = require('../models/campaign-account.model');
+const CampaignAgentModel = require('../models/campaign-agent.model');
 const Campaign = require('../models/campaign.model')(
     sequelize,
     DataTypes
 );
-
+const PaymentReversal = require("../models/paymentReversal.model")(
+    sequelize,
+    DataTypes
+);
 const PlatformSetting = require('../models/platformSetting.model')(
     sequelize,
     DataTypes
@@ -46,6 +54,11 @@ const SubscriptionNotification = require('../models/subscriptionNotification.mod
 const Team = TeamModel(sequelize, DataTypes);
 const TeamMember = TeamMemberModel(sequelize, DataTypes);
 const TeamManager = TeamManagerModel(sequelize, DataTypes);
+const PortfolioTeam = PortfolioTeamModel(sequelize, DataTypes);
+const CampaignTeam = CampaignTeamModel(sequelize, DataTypes);
+const CampaignPortfolio = CampaignPortfolioModel(sequelize, DataTypes);
+const CampaignAccount = CampaignAccountModel(sequelize, DataTypes);
+const CampaignAgent = CampaignAgentModel(sequelize, DataTypes);
 const User = UserModel(sequelize, DataTypes);
 const Tenant = TenantModel(sequelize, DataTypes);
 const Agent = AgentModel(sequelize, DataTypes);
@@ -185,18 +198,160 @@ Account.belongsTo(Portfolio, {
     as: 'portfolio'
 });
 
-// =========================
-// CAMPAIGN → ACCOUNTS
-// =========================
+Account.belongsTo(Team, {
+    foreignKey: 'team_id',
+    as: 'team'
+});
 
-Campaign.hasMany(Account, {
-    foreignKey: 'campaign_id',
+Team.hasMany(Account, {
+    foreignKey: 'team_id',
     as: 'accounts'
 });
 
-Account.belongsTo(Campaign, {
+ // =========================
+// PORTFOLIO ↔ TEAMS
+// =========================
+
+Portfolio.belongsToMany(Team, {
+    through: PortfolioTeam,
+    foreignKey: 'portfolio_id',
+    otherKey: 'team_id',
+    as: 'teams'
+});
+
+Team.belongsToMany(Portfolio, {
+    through: PortfolioTeam,
+    foreignKey: 'team_id',
+    otherKey: 'portfolio_id',
+    as: 'portfolios'
+});
+
+// PortfolioTeam → Portfolio, Team, Tenant
+
+PortfolioTeam.belongsTo(Portfolio, {
+    foreignKey: 'portfolio_id',
+    as: 'portfolio'
+});
+
+PortfolioTeam.belongsTo(Team, {
+    foreignKey: 'team_id',
+    as: 'team'
+});
+
+PortfolioTeam.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+Portfolio.hasMany(PortfolioTeam, {
+    foreignKey: 'portfolio_id',
+    as: 'portfolioTeamAssignments'
+});
+
+Team.hasMany(PortfolioTeam, {
+    foreignKey: 'team_id',
+    as: 'portfolioTeamAssignments'
+});
+
+Tenant.hasMany(PortfolioTeam, {
+    foreignKey: 'tenant_id',
+    as: 'portfolioTeamAssignments'
+});
+
+// =========================
+// CAMPAIGN ↔ ACCOUNTS
+// =========================
+
+Campaign.belongsToMany(Account, {
+    through: CampaignAccount,
+    foreignKey: 'campaign_id',
+    otherKey: 'account_id',
+    as: 'accounts'
+});
+
+Account.belongsToMany(Campaign, {
+    through: CampaignAccount,
+    foreignKey: 'account_id',
+    otherKey: 'campaign_id',
+    as: 'campaigns'
+});
+
+Campaign.hasMany(CampaignAccount, {
+    foreignKey: 'campaign_id',
+    as: 'campaignAccountAssignments'
+});
+
+CampaignAccount.belongsTo(Campaign, {
     foreignKey: 'campaign_id',
     as: 'campaign'
+});
+
+Account.hasMany(CampaignAccount, {
+    foreignKey: 'account_id',
+    as: 'campaignAssignments'
+});
+
+CampaignAccount.belongsTo(Account, {
+    foreignKey: 'account_id',
+    as: 'account'
+});
+
+Tenant.hasMany(CampaignAccount, {
+    foreignKey: 'tenant_id',
+    as: 'campaignAccountAssignments'
+});
+
+CampaignAccount.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+
+// =========================
+// CAMPAIGN ↔ AGENTS
+// =========================
+
+Campaign.belongsToMany(Agent, {
+    through: CampaignAgent,
+    foreignKey: 'campaign_id',
+    otherKey: 'agent_id',
+    as: 'agents'
+});
+
+Agent.belongsToMany(Campaign, {
+    through: CampaignAgent,
+    foreignKey: 'agent_id',
+    otherKey: 'campaign_id',
+    as: 'campaigns'
+});
+
+Campaign.hasMany(CampaignAgent, {
+    foreignKey: 'campaign_id',
+    as: 'campaignAgentAssignments'
+});
+
+CampaignAgent.belongsTo(Campaign, {
+    foreignKey: 'campaign_id',
+    as: 'campaign'
+});
+
+Agent.hasMany(CampaignAgent, {
+    foreignKey: 'agent_id',
+    as: 'campaignAssignments'
+});
+
+CampaignAgent.belongsTo(Agent, {
+    foreignKey: 'agent_id',
+    as: 'agent'
+});
+
+Tenant.hasMany(CampaignAgent, {
+    foreignKey: 'tenant_id',
+    as: 'campaignAgentAssignments'
+});
+
+CampaignAgent.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
 });
 
 // =========================
@@ -283,6 +438,77 @@ Payment.belongsTo(User, {
     as: 'recordedBy'
 });
 
+Payment.belongsTo(Team, {
+    foreignKey: 'team_id',
+    as: 'team'
+});
+
+Payment.belongsTo(Agent, {
+    foreignKey: 'agent_id',
+    as: 'agent'
+});
+
+
+// ==========================================
+// PAYMENT REVERSAL ASSOCIATIONS
+// ==========================================
+
+// Payment -> Reversal history
+
+Payment.hasMany(PaymentReversal, {
+    foreignKey: "payment_id",
+    as: "reversals",
+    onDelete: "RESTRICT",
+});
+
+PaymentReversal.belongsTo(Payment, {
+    foreignKey: "payment_id",
+    as: "payment",
+    onDelete: "RESTRICT",
+});
+
+// Tenant -> Payment reversals
+
+Tenant.hasMany(PaymentReversal, {
+    foreignKey: "tenant_id",
+    as: "paymentReversals",
+    onDelete: "RESTRICT",
+});
+
+PaymentReversal.belongsTo(Tenant, {
+    foreignKey: "tenant_id",
+    as: "tenant",
+    onDelete: "RESTRICT",
+});
+
+// User -> Requested reversals
+
+User.hasMany(PaymentReversal, {
+    foreignKey: "requested_by",
+    as: "requestedReversals",
+    onDelete: "RESTRICT",
+});
+
+PaymentReversal.belongsTo(User, {
+    foreignKey: "requested_by",
+    as: "requestedBy",
+    onDelete: "RESTRICT",
+});
+
+// User -> Reviewed reversals
+
+User.hasMany(PaymentReversal, {
+    foreignKey: "reviewed_by",
+    as: "reviewedReversals",
+    onDelete: "RESTRICT",
+});
+
+PaymentReversal.belongsTo(User, {
+    foreignKey: "reviewed_by",
+    as: "reviewedBy",
+    onDelete: "RESTRICT",
+});
+
 // =========================
 // INTERACTIONS
 // =========================
@@ -339,6 +565,120 @@ Campaign.belongsTo(Tenant, {
     as: 'tenant'
 });
 
+Campaign.hasMany(Payment, {
+    foreignKey: 'campaign_id',
+    as: 'payments'
+});
+
+Payment.belongsTo(Campaign, {
+    foreignKey: 'campaign_id',
+    as: 'campaign'
+});
+
+Campaign.hasMany(Interaction, {
+    foreignKey: 'campaign_id',
+    as: 'interactions'
+});
+
+Interaction.belongsTo(Campaign, {
+    foreignKey: 'campaign_id',
+    as: 'campaign'
+});
+
+// =========================
+// CAMPAIGN ↔ TEAMS
+// =========================
+
+Campaign.belongsToMany(Team, {
+    through: CampaignTeam,
+    foreignKey: 'campaign_id',
+    otherKey: 'team_id',
+    as: 'teams'
+});
+
+Team.belongsToMany(Campaign, {
+    through: CampaignTeam,
+    foreignKey: 'team_id',
+    otherKey: 'campaign_id',
+    as: 'campaigns'
+});
+
+Campaign.hasMany(CampaignTeam, {
+    foreignKey: 'campaign_id',
+    as: 'campaignTeamAssignments'
+});
+
+CampaignTeam.belongsTo(Campaign, {
+    foreignKey: 'campaign_id',
+    as: 'campaign'
+});
+
+Team.hasMany(CampaignTeam, {
+    foreignKey: 'team_id',
+    as: 'campaignTeamAssignments'
+});
+
+CampaignTeam.belongsTo(Team, {
+    foreignKey: 'team_id',
+    as: 'team'
+});
+
+Tenant.hasMany(CampaignTeam, {
+    foreignKey: 'tenant_id',
+    as: 'campaignTeamAssignments'
+});
+
+CampaignTeam.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
+// =========================
+// CAMPAIGN ↔ PORTFOLIOS
+// =========================
+
+Campaign.belongsToMany(Portfolio, {
+    through: CampaignPortfolio,
+    foreignKey: 'campaign_id',
+    otherKey: 'portfolio_id',
+    as: 'portfolios'
+});
+
+Portfolio.belongsToMany(Campaign, {
+    through: CampaignPortfolio,
+    foreignKey: 'portfolio_id',
+    otherKey: 'campaign_id',
+    as: 'campaigns'
+});
+
+Campaign.hasMany(CampaignPortfolio, {
+    foreignKey: 'campaign_id',
+    as: 'campaignPortfolioAssignments'
+});
+
+CampaignPortfolio.belongsTo(Campaign, {
+    foreignKey: 'campaign_id',
+    as: 'campaign'
+});
+
+Portfolio.hasMany(CampaignPortfolio, {
+    foreignKey: 'portfolio_id',
+    as: 'campaignPortfolioAssignments'
+});
+
+CampaignPortfolio.belongsTo(Portfolio, {
+    foreignKey: 'portfolio_id',
+    as: 'portfolio'
+});
+
+Tenant.hasMany(CampaignPortfolio, {
+    foreignKey: 'tenant_id',
+    as: 'campaignPortfolioAssignments'
+});
+
+CampaignPortfolio.belongsTo(Tenant, {
+    foreignKey: 'tenant_id',
+    as: 'tenant'
+});
 // =========================
 // AUDIT LOGS
 // =========================
@@ -499,15 +839,21 @@ module.exports = {
     Team,
     TeamMember,
     TeamManager,
+    PortfolioTeam,
     Client,
     Portfolio,
     Account,
     Payment,
     Interaction,
     Campaign,
+    CampaignAccount,
+    CampaignAgent,
+    CampaignPortfolio,
+    CampaignTeam,
     AuditLog,
     PlatformSetting,
     Subscription,
     SubscriptionPayment,
-    SubscriptionNotification
+    SubscriptionNotification,
+    PaymentReversal
 };

@@ -7,7 +7,8 @@ const {
     getAllPortfolios,
     getPortfolioById,
     updatePortfolio,
-    updatePortfolioStatus
+    updatePortfolioStatus,
+    assignTeamsToPortfolio
 } = require('../controllers/portfolio.controller');
 
 const {
@@ -53,6 +54,14 @@ router.patch(
     verifyAccessToken,
     restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
     updatePortfolioStatus
+);
+
+// Assign teams to a portfolio
+router.put(
+    '/:id/teams',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
+    assignTeamsToPortfolio
 );
 
 module.exports = router;

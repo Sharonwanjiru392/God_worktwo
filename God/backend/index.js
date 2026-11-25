@@ -25,6 +25,7 @@ const subscriptionPaymentRoutes = require('./routes/subscriptionPayment.routes')
 const subscriptionRenewalRoutes = require('./routes/subscriptionRenewal.routes');
 const subscriptionNotificationRoutes = require('./routes/subscriptionNotification.routes');
 const {startSubscriptionNotificationScheduler} = require('./services/subscriptionScheduler.service');
+const paymentReversalRoutes = require("./routes/paymentReversalRoutes");
 
 const app = express();
 
@@ -93,7 +94,7 @@ app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/subscription-payments', subscriptionPaymentRoutes);
 app.use('/api/subscription-renewals', subscriptionRenewalRoutes);
 app.use('/api/subscription-notifications', subscriptionNotificationRoutes);
-
+app.use("/api/payment-reversals", paymentReversalRoutes);
 
 // Test route
 app.get('/', (req, res) => {

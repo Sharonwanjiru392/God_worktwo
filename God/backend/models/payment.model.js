@@ -1,52 +1,55 @@
+
 'use strict';
 
-const {
-    Model
-} = require('sequelize');
+const { Model } = require('sequelize');
 
 module.exports = (sequelize, DataTypes) => {
-
     class Payment extends Model {
-
         static associate(models) {
             // Associations are defined in modules/index.js
         }
-
     }
 
     Payment.init({
-
         payment_id: {
             type: DataTypes.INTEGER,
             primaryKey: true,
             autoIncrement: true
         },
 
-        // =========================
-        // TENANT
-        // =========================
-
         tenant_id: {
             type: DataTypes.INTEGER,
             allowNull: false
         },
-
-        // =========================
-        // ACCOUNT
-        // =========================
 
         account_id: {
             type: DataTypes.INTEGER,
             allowNull: false
         },
 
-        // =========================
-        // PAYMENT DETAILS
-        // =========================
+        campaign_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
+
+        // Historical account responsibility at payment time
+        team_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
+
+        agent_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
 
         amount: {
             type: DataTypes.DECIMAL(15, 2),
-            allowNull: false
+            allowNull: false,
+            validate: {
+                isDecimal: true,
+                min: 0.01
+            }
         },
 
         payment_date: {
@@ -71,18 +74,21 @@ module.exports = (sequelize, DataTypes) => {
             allowNull: true
         },
 
-        // =========================
-        // RECORDING USER
-        // =========================
-
         recorded_by: {
             type: DataTypes.INTEGER,
             allowNull: true
         },
-
-        // =========================
-        // NOTES
-        // =========================
+        status: {
+            type: DataTypes.ENUM("RECORDED", "REVERSED"),
+            allowNull: false,
+            defaultValue: "RECORDED",
+        },
+        
+        reversed_at: {
+            type: DataTypes.DATE,
+            allowNull: true,
+            defaultValue: null,
+        },
 
         notes: {
             type: DataTypes.TEXT,

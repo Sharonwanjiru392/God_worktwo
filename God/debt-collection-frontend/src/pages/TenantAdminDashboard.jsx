@@ -2,18 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
-  ArrowDownRight,
-  ArrowUpRight,
   BriefcaseBusiness,
   CheckCircle2,
   Clock3,
   CreditCard,
-  DollarSign,
   FileWarning,
   RefreshCw,
-  Target,
   Users,
-  Wallet,
   XCircle,
 } from 'lucide-react';
 
@@ -30,57 +25,83 @@ import {
   getRecentActivity,
 } from '../services/reportService';
 
-const formatMoney = (value) => {
-  const number = Number(value || 0);
+/* ------------------------------------------------------------------ */
+/* Formatting helpers                                                  */
+/* ------------------------------------------------------------------ */
 
-  return `KES ${number.toLocaleString('en-KE', {
+const formatMoney = (value) =>
+  `KES ${Number(value || 0).toLocaleString('en-KE', {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   })}`;
-};
 
-const formatNumber = (value) => {
-  return Number(value || 0).toLocaleString('en-KE');
-};
+const formatCompact = (value) =>
+  new Intl.NumberFormat('en-KE', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(Number(value || 0));
+
+const formatNumber = (value) => Number(value || 0).toLocaleString('en-KE');
 
 const formatTimeAgo = (value) => {
   if (!value) return '';
 
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
 
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  const difference = Date.now() - date.getTime();
-  const minutes = Math.floor(difference / 60000);
+  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
 
   if (minutes < 1) return 'Just now';
-
-  if (minutes < 60) {
-    return `${minutes} min${minutes === 1 ? '' : 's'} ago`;
-  }
+  if (minutes < 60) return `${minutes} min${minutes === 1 ? '' : 's'} ago`;
 
   const hours = Math.floor(minutes / 60);
-
-  if (hours < 24) {
-    return `${hours} hr${hours === 1 ? '' : 's'} ago`;
-  }
+  if (hours < 24) return `${hours} hr${hours === 1 ? '' : 's'} ago`;
 
   const days = Math.floor(hours / 24);
-
   return `${days} day${days === 1 ? '' : 's'} ago`;
 };
 
-const getInitials = (name = '') => {
-  return name
+const getInitials = (name = '') =>
+  name
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0])
     .join('')
     .toUpperCase();
+
+// Rounds a value up to a "nice" axis maximum (1, 2, 5 x 10^n).
+const niceCeil = (value) => {
+  if (value <= 0) return 1;
+  const exponent = Math.pow(10, Math.floor(Math.log10(value)));
+  const fraction = value / exponent;
+  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+  return nice * exponent;
 };
+
+const rateColor = (rate) =>
+  rate >= 50 ? 'bg-emerald-500' : rate >= 25 ? 'bg-amber-500' : 'bg-red-500';
+
+// Older debt reads warmer.
+const agingColors = [
+  'bg-emerald-500',
+  'bg-sky-500',
+  'bg-amber-500',
+  'bg-orange-500',
+  'bg-red-500',
+];
+
+const todayLabel = () =>
+  new Date().toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 const TenantAdminDashboard = () => {
   const [dashboard, setDashboard] = useState(null);
@@ -97,60 +118,53 @@ const TenantAdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [partialErrors, setPartialErrors] = useState([]);
+  const [updatedAt, setUpdatedAt] = useState(null);
 
   const loadDashboard = async (isRefresh = false) => {
     try {
-      if (isRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
-      }
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
 
       setError('');
 
-      const results = await Promise.all([
-        getDashboardSummary(),
-        getAgentPerformance(),
-        getMonthlyCollectionPerformance(),
-        getTargetVsActual(),
-        getPortfolioPerformance(),
-        getDebtAging(),
-        getCampaignPerformance(),
-        getPTPOverview(),
-        getAlerts(),
-        getRecentActivity(),
-      ]);
+      const sections = [
+        { label: 'summary figures', request: getDashboardSummary, apply: (d) => setDashboard(d || null) },
+        { label: 'agent performance', request: getAgentPerformance, apply: (d) => setAgents(d || []) },
+        { label: 'monthly collections', request: getMonthlyCollectionPerformance, apply: (d) => setMonthlyCollections(d || []) },
+        { label: 'monthly target', request: getTargetVsActual, apply: (d) => setTargetVsActual(d || null) },
+        { label: 'portfolios', request: getPortfolioPerformance, apply: (d) => setPortfolios(d || []) },
+        { label: 'debt aging', request: getDebtAging, apply: (d) => setAging(d || []) },
+        { label: 'campaigns', request: getCampaignPerformance, apply: (d) => setCampaigns(d || []) },
+        { label: 'promises to pay', request: getPTPOverview, apply: (d) => setPtp(d || null) },
+        { label: 'alerts', request: getAlerts, apply: (d) => setAlerts(d || null) },
+        { label: 'recent activity', request: getRecentActivity, apply: (d) => setActivity(d || []) },
+      ];
 
-      const [
-        dashboardResponse,
-        agentsResponse,
-        monthlyResponse,
-        targetResponse,
-        portfoliosResponse,
-        agingResponse,
-        campaignsResponse,
-        ptpResponse,
-        alertsResponse,
-        activityResponse,
-      ] = results;
+      // One failing report should not blank the whole dashboard.
+      const results = await Promise.allSettled(
+        sections.map((section) => section.request())
+      );
 
-      setDashboard(dashboardResponse.data);
-      setAgents(agentsResponse.data || []);
-      setMonthlyCollections(monthlyResponse.data || []);
-      setTargetVsActual(targetResponse.data);
-      setPortfolios(portfoliosResponse.data || []);
-      setAging(agingResponse.data || []);
-      setCampaigns(campaignsResponse.data || []);
-      setPtp(ptpResponse.data);
-      setAlerts(alertsResponse.data);
-      setActivity(activityResponse.data || []);
+      // The summary drives the hero, so without it there is nothing useful to show.
+      if (results[0].status === 'rejected') throw results[0].reason;
+
+      const failed = [];
+
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          sections[index].apply(result.value?.data);
+        } else {
+          console.error(`Dashboard section failed (${sections[index].label}):`, result.reason);
+          failed.push(sections[index].label);
+        }
+      });
+
+      setPartialErrors(failed);
+      setUpdatedAt(new Date());
     } catch (err) {
       console.error('Tenant dashboard error:', err);
-
-      setError(
-        err.response?.data?.message ||
-          'Unable to load the tenant dashboard.'
-      );
+      setError(err.response?.data?.message || 'Unable to load the tenant dashboard.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -161,105 +175,109 @@ const TenantAdminDashboard = () => {
     loadDashboard();
   }, []);
 
+  /* ---- derived figures ---- */
+
   const collectionRate = useMemo(() => {
-    if (!dashboard?.debt?.total) return 0;
-
-    const total = Number(dashboard.debt.total);
-    const recovered = Number(dashboard.debt.recovered);
-
+    const total = Number(dashboard?.debt?.total || 0);
+    const recovered = Number(dashboard?.debt?.recovered || 0);
     if (!total) return 0;
-
-    return (recovered / total) * 100;
+    return Math.min((recovered / total) * 100, 100);
   }, [dashboard]);
 
-  const monthlyMaximum = useMemo(() => {
-    if (!monthlyCollections.length) return 1;
+  const chart = useMemo(() => {
+    const max = Math.max(0, ...monthlyCollections.map((m) => Number(m.collections || 0)));
+    const ceiling = niceCeil(max);
+    const ticks = [0, 1, 2, 3, 4].map((i) => (ceiling / 4) * i);
 
-    const maximum = Math.max(
-      ...monthlyCollections.map((item) =>
-        Number(item.collections || 0)
-      )
-    );
+    let latestIndex = -1;
+    monthlyCollections.forEach((m, i) => {
+      if (Number(m.collections || 0) > 0) latestIndex = i;
+    });
 
-    return maximum || 1;
+    let change = null;
+    if (latestIndex > 0) {
+      const latest = Number(monthlyCollections[latestIndex].collections || 0);
+      const previous = Number(monthlyCollections[latestIndex - 1].collections || 0);
+      if (previous > 0) {
+        change = {
+          pct: ((latest - previous) / previous) * 100,
+          from: monthlyCollections[latestIndex - 1].month,
+        };
+      }
+    }
+
+    return { ceiling, ticks, latestIndex, change };
   }, [monthlyCollections]);
 
-  const totalAgingBalance = useMemo(() => {
-    return aging.reduce(
-      (total, item) => total + Number(item.amount || 0),
-      0
-    );
-  }, [aging]);
+  const pace = useMemo(() => {
+    const now = new Date();
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const expected = (now.getDate() / daysInMonth) * 100;
+    const achieved = Number(targetVsActual?.achievement || 0);
+    const gap = expected - achieved;
 
-  const topAgents = useMemo(() => {
-    return [...agents]
-      .sort(
-        (a, b) =>
-          Number(b.debt?.recovered || 0) -
-          Number(a.debt?.recovered || 0)
-      )
-      .slice(0, 5);
-  }, [agents]);
+    let verdict = 'On pace';
+    if (achieved >= 100) verdict = 'Target reached';
+    else if (gap > 5) verdict = `${Math.round(gap)} points behind pace`;
+    else if (gap < -5) verdict = `${Math.round(Math.abs(gap))} points ahead of pace`;
 
-  const activeCampaigns = useMemo(() => {
-    return campaigns.filter(
-      (campaign) =>
-        campaign.campaign?.status === 'ACTIVE'
-    ).length;
-  }, [campaigns]);
+    return { expected, achieved, verdict, day: now.getDate(), daysInMonth, gap };
+  }, [targetVsActual]);
 
-  if (loading) {
-    return (
-      <div className="space-y-6 pb-8">
-        <div className="animate-pulse space-y-3">
-          <div className="h-4 w-40 rounded bg-gray-200 dark:bg-slate-800" />
-          <div className="h-8 w-64 max-w-full rounded bg-gray-200 dark:bg-slate-800" />
-          <div className="h-4 w-80 max-w-full rounded bg-gray-200 dark:bg-slate-800" />
-        </div>
+  const totalAgingBalance = useMemo(
+    () => aging.reduce((total, item) => total + Number(item.amount || 0), 0),
+    [aging]
+  );
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div
-              key={index}
-              className="h-32 rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse"
-            />
-          ))}
-        </div>
+  const topAgents = useMemo(
+    () =>
+      [...agents]
+        .sort((a, b) => Number(b.debt?.recovered || 0) - Number(a.debt?.recovered || 0))
+        .slice(0, 5),
+    [agents]
+  );
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          <div className="xl:col-span-2 h-96 rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+  const topRecovered = Number(topAgents[0]?.debt?.recovered || 0);
 
-          <div className="h-96 rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
-        </div>
+  const activeCampaigns = useMemo(
+    () => campaigns.filter((c) => c.campaign?.status === 'ACTIVE').length,
+    [campaigns]
+  );
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className="h-80 rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
+  const outcomes = useMemo(() => {
+    const items = [
+      { label: 'Paid', value: dashboard?.collection?.paid, icon: CheckCircle2, bar: 'bg-emerald-500', text: 'text-emerald-500' },
+      { label: 'Promised to pay', value: dashboard?.collection?.promised_to_pay, icon: Clock3, bar: 'bg-amber-500', text: 'text-amber-500' },
+      { label: 'Follow-up required', value: dashboard?.collection?.follow_up_required, icon: RefreshCw, bar: 'bg-blue-500', text: 'text-blue-500' },
+      { label: 'Unreachable', value: dashboard?.collection?.unreachable, icon: XCircle, bar: 'bg-slate-400', text: 'text-slate-400' },
+      { label: 'Refused to pay', value: dashboard?.collection?.refused_to_pay, icon: FileWarning, bar: 'bg-red-500', text: 'text-red-500' },
+      { label: 'Disputes', value: dashboard?.collection?.disputes, icon: AlertTriangle, bar: 'bg-orange-500', text: 'text-orange-500' },
+    ];
+    const total = items.reduce((sum, item) => sum + Number(item.value || 0), 0);
+    return { items, total };
+  }, [dashboard]);
 
-          <div className="h-80 rounded-2xl border border-gray-200 dark:border-slate-800 bg-white dark:bg-slate-900 animate-pulse" />
-        </div>
-      </div>
-    );
-  }
+  /* ---- loading / error ---- */
+
+  if (loading) return <DashboardSkeleton />;
 
   if (error) {
     return (
-      <div className="min-h-[500px] flex items-center justify-center px-4">
+      <div className="flex min-h-[500px] items-center justify-center px-4">
         <div className="w-full max-w-md text-center">
-          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-red-100 dark:bg-red-950/40 text-red-600 dark:text-red-400 flex items-center justify-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400">
             <AlertTriangle size={26} />
           </div>
 
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+          <h2 className="font-serif text-xl font-semibold text-slate-900 dark:text-white">
             Dashboard unavailable
           </h2>
 
-          <p className="text-sm text-gray-500 dark:text-slate-400 mt-2 leading-6">
-            {error}
-          </p>
+          <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">{error}</p>
 
           <button
             onClick={() => loadDashboard()}
-            className="mt-5 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
+            className="mt-5 inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
           >
             <RefreshCw size={16} />
             Try again
@@ -269,1055 +287,785 @@ const TenantAdminDashboard = () => {
     );
   }
 
+  /* ---- render ---- */
+
   return (
-    <div className="w-full space-y-6 pb-8">
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-10">
       {/* HEADER */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 font-medium mb-2">
-            <Activity size={16} />
-            <span>Collection Operations</span>
-          </div>
-
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white">
-            Tenant Dashboard
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            Tenant dashboard
           </h1>
-
-          <p className="text-sm sm:text-base text-gray-500 dark:text-slate-400 mt-1">
-            Your company's collection performance at a glance.
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            {todayLabel()}
+            {updatedAt &&
+              `, updated ${updatedAt.toLocaleTimeString('en-KE', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}`}
           </p>
         </div>
 
         <button
           onClick={() => loadDashboard(true)}
           disabled={refreshing}
-          className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-gray-700 dark:text-slate-200 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-slate-800 transition disabled:opacity-60"
+          className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-60 sm:w-auto dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
         >
-          <RefreshCw
-            size={16}
-            className={refreshing ? 'animate-spin' : ''}
-          />
-
+          <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
           {refreshing ? 'Refreshing...' : 'Refresh'}
         </button>
-      </div>
+      </header>
 
-      {/* KPI CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-4">
-        <KpiCard
-          title="Portfolio Value"
-          value={formatMoney(dashboard?.debt?.total)}
-          subtitle={`${formatNumber(
-            dashboard?.accounts?.total
-          )} accounts`}
-          icon={BriefcaseBusiness}
-          iconClass="bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400"
+      {partialErrors.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300"
+        >
+          <span className="flex items-start gap-2">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            Some sections could not be loaded: {partialErrors.join(', ')}.
+          </span>
+          <button
+            onClick={() => loadDashboard(true)}
+            className="self-start font-semibold underline underline-offset-2 sm:self-auto"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {/* HERO: the portfolio ledger */}
+      <section className="rounded-xl bg-slate-900 p-6 text-white ring-1 ring-inset ring-white/10 sm:p-8">
+        <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+          <div className="min-w-0">
+            <p className="text-sm text-slate-400">
+              Portfolio value across {formatNumber(dashboard?.accounts?.total)} accounts
+            </p>
+            <p className="mt-2 break-words font-serif text-4xl font-semibold tabular-nums tracking-tight sm:text-5xl">
+              {formatMoney(dashboard?.debt?.total)}
+            </p>
+          </div>
+
+          <dl className="grid grid-cols-1 gap-5 sm:grid-cols-3 sm:gap-8">
+            <div>
+              <dt className="text-sm text-slate-400">Collected</dt>
+              <dd className="mt-1 font-serif text-xl font-semibold tabular-nums text-emerald-400">
+                {formatMoney(dashboard?.debt?.recovered)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-400">Outstanding</dt>
+              <dd className="mt-1 font-serif text-xl font-semibold tabular-nums text-amber-300">
+                {formatMoney(dashboard?.debt?.outstanding)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-slate-400">Recovery rate</dt>
+              <dd className="mt-1 font-serif text-xl font-semibold tabular-nums">
+                {collectionRate.toFixed(1)}%
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div
+          className="mt-8 h-2 overflow-hidden rounded-full bg-white/10"
+          role="progressbar"
+          aria-valuenow={Math.round(collectionRate)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Share of portfolio value collected"
+        >
+          <div
+            className="h-full rounded-full bg-emerald-400 transition-all duration-700"
+            style={{ width: `${collectionRate}%` }}
+          />
+        </div>
+
+        <div className="mt-3 flex flex-col gap-1 text-xs text-slate-400 sm:flex-row sm:justify-between">
+          <span>{formatNumber(dashboard?.payments?.total_transactions)} payments recorded</span>
+          <span>{formatNumber(dashboard?.accounts?.unassigned)} accounts not yet assigned</span>
+        </div>
+      </section>
+
+      {/* STAT STRIP */}
+      <section className="grid grid-cols-2 divide-x divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-4 lg:divide-y-0 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+        <Stat
+          label="Accounts assigned"
+          value={`${formatNumber(dashboard?.accounts?.assigned)} of ${formatNumber(dashboard?.accounts?.total)}`}
         />
-
-        <KpiCard
-          title="Collected"
-          value={formatMoney(dashboard?.debt?.recovered)}
-          subtitle={`${formatNumber(
-            dashboard?.payments?.total_transactions
-          )} transactions`}
-          icon={Wallet}
-          iconClass="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400"
-          trend="Recovered"
-          trendUp
-        />
-
-        <KpiCard
-          title="Outstanding"
-          value={formatMoney(dashboard?.debt?.outstanding)}
-          subtitle={`${formatNumber(
-            dashboard?.accounts?.unassigned
-          )} unassigned`}
-          icon={DollarSign}
-          iconClass="bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400"
-        />
-
-        <KpiCard
-          title="Recovery Rate"
-          value={`${collectionRate.toFixed(1)}%`}
-          subtitle={`${formatNumber(
-            dashboard?.collection?.paid
-          )} paid accounts`}
-          icon={Target}
-          iconClass="bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400"
-          trend={
-            collectionRate >= 50
-              ? 'Strong recovery'
-              : 'Needs attention'
-          }
-          trendUp={collectionRate >= 50}
-        />
-
-        <KpiCard
-          title="Active Agents"
+        <Stat
+          label="Active agents"
           value={formatNumber(dashboard?.agents?.active)}
-          subtitle={`${activeCampaigns} active campaigns`}
-          icon={Users}
-          iconClass="bg-cyan-50 dark:bg-cyan-950/40 text-cyan-600 dark:text-cyan-400"
+          note={`${activeCampaigns} active ${activeCampaigns === 1 ? 'campaign' : 'campaigns'}`}
         />
-      </div>
+        <Stat
+          label="Interactions today"
+          value={formatNumber(dashboard?.interactions?.today)}
+        />
+        <Stat
+          label="Payments today"
+          value={formatMoney(dashboard?.payments?.today_amount)}
+        />
+      </section>
 
-      {/* COLLECTION PERFORMANCE + TARGET */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <DashboardCard
-          title="Collection Performance"
-          subtitle="Monthly collections for the current year"
+      {/* COLLECTIONS CHART + TARGET */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card
+          title="Collections by month"
+          subtitle="Amounts received this year"
           className="xl:col-span-2"
         >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
+          <div className="mb-6 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
-              <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white break-words">
+              <p className="break-words font-serif text-2xl font-semibold tabular-nums text-slate-900 dark:text-white">
                 {formatMoney(dashboard?.payments?.total_amount)}
               </p>
-
-              <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Total recorded collections
               </p>
             </div>
 
-            <div className="self-start sm:self-auto inline-flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
-              <ArrowUpRight size={15} />
-              Live data
-            </div>
+            {chart.change && (
+              <p
+                className={`text-sm font-medium ${
+                  chart.change.pct >= 0
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-red-600 dark:text-red-400'
+                }`}
+              >
+                {chart.change.pct >= 0 ? 'Up' : 'Down'} {Math.abs(chart.change.pct).toFixed(1)}% on{' '}
+                {chart.change.from}
+              </p>
+            )}
           </div>
 
           {monthlyCollections.length === 0 ? (
-            <EmptyState
-              icon={Activity}
-              text="No monthly collection data available."
-            />
+            <EmptyState icon={Activity} text="No monthly collection data available yet." />
           ) : (
-            <div className="overflow-x-auto pb-2">
-              <div className="min-w-[520px]">
-                <div className="h-64 flex items-end gap-2 sm:gap-3">
-                  {monthlyCollections.map((item) => {
-                    const amount = Number(item.collections || 0);
+            <div className="flex gap-3">
+              {/* Y axis */}
+              <div className="relative h-64 w-12 shrink-0" aria-hidden="true">
+                {chart.ticks.map((tick, i) => (
+                  <span
+                    key={i}
+                    className="absolute right-0 translate-y-1/2 text-[11px] tabular-nums text-slate-400 dark:text-slate-500"
+                    style={{ bottom: `${(i / 4) * 100}%` }}
+                  >
+                    {formatCompact(tick)}
+                  </span>
+                ))}
+              </div>
 
-                    const height =
-                      amount === 0
-                        ? 4
-                        : Math.max(
-                            8,
-                            (amount / monthlyMaximum) * 100
-                          );
-
-                    return (
+              <div className="min-w-0 flex-1 overflow-x-auto pb-1">
+                <div className="min-w-[480px]">
+                  <div className="relative h-64">
+                    {/* gridlines */}
+                    {chart.ticks.map((_, i) => (
                       <div
-                        key={item.month}
-                        className="flex-1 h-full flex flex-col items-center justify-end group min-w-0"
-                      >
-                        <div className="relative w-full flex justify-center">
-                          <div className="absolute -top-8 hidden group-hover:block bg-slate-900 text-white text-[10px] px-2 py-1 rounded-lg whitespace-nowrap z-10">
-                            {formatMoney(amount)}
-                          </div>
+                        key={i}
+                        className="absolute inset-x-0 border-t border-dashed border-slate-200 dark:border-slate-800"
+                        style={{ bottom: `${(i / 4) * 100}%` }}
+                      />
+                    ))}
 
+                    {/* bars */}
+                    <div className="absolute inset-0 flex items-end gap-2 sm:gap-3">
+                      {monthlyCollections.map((item, index) => {
+                        const amount = Number(item.collections || 0);
+                        const height = (amount / chart.ceiling) * 100;
+                        const isLatest = index === chart.latestIndex;
+
+                        return (
                           <div
-                            className="w-full max-w-9 bg-blue-600 dark:bg-blue-500 rounded-t-lg transition-all duration-500 hover:bg-blue-700 dark:hover:bg-blue-400"
-                            style={{
-                              height: `${height}%`,
-                              minHeight: '4px',
-                            }}
-                          />
-                        </div>
+                            key={item.month}
+                            tabIndex={0}
+                            aria-label={`${item.month}: ${formatMoney(amount)}`}
+                            className="group relative flex h-full min-w-0 flex-1 items-end justify-center outline-none"
+                          >
+                            <div
+                              className={`w-full max-w-9 rounded-t-md transition-colors ${
+                                isLatest
+                                  ? 'bg-blue-600 dark:bg-blue-400'
+                                  : 'bg-blue-500/60 group-hover:bg-blue-600 group-focus:bg-blue-600 dark:bg-blue-500/50 dark:group-hover:bg-blue-400'
+                              }`}
+                              style={{ height: `${height}%`, minHeight: amount > 0 ? '3px' : '0' }}
+                            />
 
-                        <span className="text-[10px] sm:text-xs text-gray-400 dark:text-slate-500 mt-3">
-                          {item.month}
-                        </span>
-                      </div>
-                    );
-                  })}
+                            <div
+                              className="pointer-events-none absolute z-10 hidden whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] text-white shadow-lg group-hover:block group-focus:block dark:bg-slate-700"
+                              style={{ bottom: `calc(${height}% + 8px)` }}
+                            >
+                              {formatMoney(amount)}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex gap-2 sm:gap-3">
+                    {monthlyCollections.map((item) => (
+                      <span
+                        key={item.month}
+                        className="min-w-0 flex-1 text-center text-[11px] text-slate-400 sm:text-xs dark:text-slate-500"
+                      >
+                        {item.month}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             </div>
           )}
-        </DashboardCard>
+        </Card>
 
-        <DashboardCard
-          title="Monthly Target"
-          subtitle={targetVsActual?.month || 'Current month'}
-        >
-          <div className="flex flex-col items-center justify-center py-2 sm:py-4">
-            <div className="relative w-36 h-36 sm:w-44 sm:h-44">
-              <svg
-                viewBox="0 0 120 120"
-                className="w-full h-full -rotate-90"
-              >
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="48"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  className="text-gray-100 dark:text-slate-800"
-                />
+        <Card title="Monthly target" subtitle={targetVsActual?.month || 'Current month'}>
+          <p className="font-serif text-5xl font-semibold tabular-nums text-slate-900 dark:text-white">
+            {pace.achieved.toFixed(0)}%
+          </p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">of target collected</p>
 
-                <circle
-                  cx="60"
-                  cy="60"
-                  r="48"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray={`${
-                    Math.min(
-                      Number(targetVsActual?.achievement || 0),
-                      100
-                    ) * 3.01
-                  } 301`}
-                  className="text-blue-600 dark:text-blue-500"
-                />
-              </svg>
+          <div className="relative mt-6">
+            <Meter value={pace.achieved} className="h-2.5" color="bg-blue-600" />
 
-              <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white">
-                  {Number(
-                    targetVsActual?.achievement || 0
-                  ).toFixed(0)}
-                  %
-                </span>
-
-                <span className="text-xs text-gray-500 dark:text-slate-400">
-                  achieved
-                </span>
-              </div>
-            </div>
-
-            <div className="w-full mt-5 space-y-3">
-              <TargetRow
-                label="Monthly target"
-                value={formatMoney(targetVsActual?.target)}
+            {Number(targetVsActual?.target) > 0 && (
+              <span
+                className="absolute -top-1 bottom-[-4px] w-px bg-slate-900 dark:bg-white"
+                style={{ left: `${Math.min(pace.expected, 100)}%` }}
+                title={`Day ${pace.day} of ${pace.daysInMonth}`}
               />
-
-              <TargetRow
-                label="Collected"
-                value={formatMoney(targetVsActual?.actual)}
-              />
-
-              <TargetRow
-                label="Remaining"
-                value={formatMoney(targetVsActual?.remaining)}
-                highlight
-              />
-            </div>
+            )}
           </div>
-        </DashboardCard>
+
+          {Number(targetVsActual?.target) > 0 && (
+            <p
+              className={`mt-3 text-sm font-medium ${
+                pace.achieved >= 100 || pace.gap < -5
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : pace.gap > 5
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {pace.verdict}
+              <span className="font-normal text-slate-400 dark:text-slate-500">
+                {' '}
+                (day {pace.day} of {pace.daysInMonth})
+              </span>
+            </p>
+          )}
+
+          <dl className="mt-6 space-y-3 border-t border-slate-100 pt-5 dark:border-slate-800">
+            <Row label="Target" value={formatMoney(targetVsActual?.target)} />
+            <Row label="Collected" value={formatMoney(targetVsActual?.actual)} />
+            <Row label="Remaining" value={formatMoney(targetVsActual?.remaining)} strong />
+          </dl>
+        </Card>
       </div>
 
       {/* CAMPAIGNS + PORTFOLIOS */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <DashboardCard
-          title="Campaign Command Center"
-          subtitle="Current campaign performance"
-          action={`${campaigns.length} campaigns`}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Card
+          title="Campaigns"
+          subtitle="Recovery against campaign debt"
+          action={`${campaigns.length} total`}
         >
-          <div className="space-y-4">
-            {campaigns.length === 0 ? (
-              <EmptyState
-                icon={BriefcaseBusiness}
-                text="No campaigns available yet."
-              />
-            ) : (
-              campaigns.slice(0, 5).map((item) => {
+          {campaigns.length === 0 ? (
+            <EmptyState icon={BriefcaseBusiness} text="No campaigns available yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {campaigns.slice(0, 5).map((item) => {
                 const campaign = item.campaign;
                 const debt = Number(item.debt?.total || 0);
-                const recovered = Number(
-                  item.debt?.recovered || 0
-                );
-
-                const progress =
-                  debt > 0
-                    ? Math.min((recovered / debt) * 100, 100)
-                    : 0;
+                const recovered = Number(item.debt?.recovered || 0);
+                const progress = debt > 0 ? Math.min((recovered / debt) * 100, 100) : 0;
 
                 return (
-                  <div
-                    key={campaign.campaign_id}
-                    className="p-4 rounded-xl bg-gray-50 dark:bg-slate-800/60 border border-gray-100 dark:border-slate-700"
-                  >
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <li key={campaign.campaign_id} className="py-4 first:pt-0 last:pb-0">
+                    <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="text-sm font-semibold text-gray-900 dark:text-white break-words">
+                        <p className="break-words text-sm font-semibold text-slate-900 dark:text-white">
                           {campaign.name}
-                        </h3>
-
-                        <p className="text-xs text-gray-500 dark:text-slate-400 mt-1">
-                          {formatNumber(item.accounts?.total)}{' '}
-                          accounts
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {formatNumber(item.accounts?.total)} accounts,{' '}
+                          {formatNumber(item.accounts?.promised_to_pay)} promised to pay
                         </p>
                       </div>
-
-                      <div className="self-start shrink-0">
-                        <StatusBadge status={campaign.status} />
-                      </div>
+                      <StatusPill status={campaign.status} />
                     </div>
 
-                    <div className="mt-4">
-                      <div className="flex justify-between text-xs mb-2">
-                        <span className="text-gray-500 dark:text-slate-400">
-                          Recovery
-                        </span>
-
-                        <span className="font-semibold text-gray-800 dark:text-slate-200">
-                          {progress.toFixed(1)}%
-                        </span>
-                      </div>
-
-                      <div className="h-2 bg-gray-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-blue-600 rounded-full transition-all"
-                          style={{
-                            width: `${progress}%`,
-                          }}
-                        />
-                      </div>
+                    <div className="mt-3 flex items-center gap-3">
+                      <Meter value={progress} color={rateColor(progress)} className="flex-1" />
+                      <span className="w-12 text-right text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                        {progress.toFixed(1)}%
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
-                      <MiniMetric
-                        label="Debt"
-                        value={formatMoney(debt)}
-                      />
-
-                      <MiniMetric
-                        label="Recovered"
-                        value={formatMoney(recovered)}
-                      />
-
-                      <MiniMetric
-                        label="PTP"
-                        value={formatNumber(
-                          item.accounts?.promised_to_pay
-                        )}
-                      />
-                    </div>
-                  </div>
+                    <p className="mt-2 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatMoney(recovered)} recovered of {formatMoney(debt)}
+                    </p>
+                  </li>
                 );
-              })
-            )}
-          </div>
-        </DashboardCard>
+              })}
+            </ul>
+          )}
+        </Card>
 
-        <DashboardCard
-          title="Portfolio Health"
-          subtitle="Outstanding balance by portfolio"
-          action={`${portfolios.length} portfolios`}
+        <Card
+          title="Portfolios"
+          subtitle="Recovery rate and balance outstanding"
+          action={`${portfolios.length} total`}
         >
-          <div className="space-y-4">
-            {portfolios.length === 0 ? (
-              <EmptyState
-                icon={BriefcaseBusiness}
-                text="No portfolios available yet."
-              />
-            ) : (
-              portfolios.slice(0, 5).map((item) => {
+          {portfolios.length === 0 ? (
+            <EmptyState icon={BriefcaseBusiness} text="No portfolios available yet." />
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {portfolios.slice(0, 5).map((item) => {
                 const portfolio = item.portfolio;
-
-                const recoveryRate = Number(
-                  item.debt?.recovery_rate || 0
-                );
+                const rate = Number(item.debt?.recovery_rate || 0);
 
                 return (
-                  <div
-                    key={portfolio.portfolio_id}
-                    className="flex items-start gap-3 sm:gap-4"
-                  >
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <BriefcaseBusiness size={18} />
+                  <li key={portfolio.portfolio_id} className="py-4 first:pt-0 last:pb-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-white">
+                        {portfolio.name}
+                      </p>
+                      <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                        {rate.toFixed(1)}% recovered
+                      </span>
                     </div>
 
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-sm font-semibold text-gray-900 dark:text-white truncate min-w-0">
-                          {portfolio.name}
-                        </p>
+                    <Meter value={rate} color={rateColor(rate)} className="mt-3" />
 
-                        <span className="text-xs font-semibold text-gray-700 dark:text-slate-300 shrink-0">
-                          {recoveryRate.toFixed(1)}%
-                        </span>
-                      </div>
-
-                      <div className="h-2 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden mt-2">
-                        <div
-                          className="h-full bg-emerald-500 rounded-full"
-                          style={{
-                            width: `${Math.min(
-                              recoveryRate,
-                              100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-3 mt-2 text-xs text-gray-500 dark:text-slate-500">
-                        <span>
-                          {formatNumber(
-                            item.accounts?.total
-                          )}{' '}
-                          accounts
-                        </span>
-
-                        <span className="break-words">
-                          {formatMoney(
-                            item.debt?.outstanding
-                          )}{' '}
-                          outstanding
-                        </span>
-                      </div>
+                    <div className="mt-2 flex flex-col gap-0.5 text-xs text-slate-500 sm:flex-row sm:justify-between dark:text-slate-400">
+                      <span>{formatNumber(item.accounts?.total)} accounts</span>
+                      <span className="tabular-nums">
+                        {formatMoney(item.debt?.outstanding)} outstanding
+                      </span>
                     </div>
-                  </div>
+                  </li>
                 );
-              })
-            )}
-          </div>
-        </DashboardCard>
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
 
       {/* AGENTS + AGING */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        <DashboardCard
-          title="Agent Operations"
-          subtitle="Top active agents by recovered amount"
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <Card
+          title="Top agents"
+          subtitle="Ranked by amount recovered"
           action={`${agents.length} active`}
           className="xl:col-span-2"
         >
-          <div className="overflow-x-auto -mx-1 px-1">
-            <table className="w-full min-w-[680px]">
-              <thead>
-                <tr className="text-left border-b border-gray-100 dark:border-slate-800">
-                  <th className="pb-3 text-xs font-semibold text-gray-500 dark:text-slate-500">
-                    Agent
-                  </th>
-
-                  <th className="pb-3 text-xs font-semibold text-gray-500 dark:text-slate-500">
-                    Accounts
-                  </th>
-
-                  <th className="pb-3 text-xs font-semibold text-gray-500 dark:text-slate-500">
-                    Interactions
-                  </th>
-
-                  <th className="pb-3 text-xs font-semibold text-gray-500 dark:text-slate-500">
-                    PTP
-                  </th>
-
-                  <th className="pb-3 text-xs font-semibold text-gray-500 dark:text-slate-500 text-right">
-                    Recovered
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {topAgents.map((item) => (
-                  <tr
-                    key={item.agent.agent_id}
-                    className="border-b border-gray-50 dark:border-slate-800/70 last:border-0"
-                  >
-                    <td className="py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 flex items-center justify-center text-xs font-bold shrink-0">
-                          {getInitials(item.agent.name)}
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-gray-900 dark:text-white truncate max-w-[180px]">
-                            {item.agent.name}
-                          </p>
-
-                          <p className="text-xs text-gray-500 dark:text-slate-500">
-                            {item.agent.extension_number ||
-                              'No extension'}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="py-4 text-sm text-gray-700 dark:text-slate-300">
-                      {formatNumber(
-                        item.accounts?.assigned
-                      )}
-                    </td>
-
-                    <td className="py-4 text-sm text-gray-700 dark:text-slate-300">
-                      {formatNumber(
-                        item.interactions?.total
-                      )}
-                    </td>
-
-                    <td className="py-4">
-                      <span className="inline-flex items-center px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-400 text-xs font-semibold">
-                        {formatNumber(
-                          item.accounts?.promised_to_pay
-                        )}
-                      </span>
-                    </td>
-
-                    <td className="py-4 text-sm font-semibold text-emerald-600 dark:text-emerald-400 text-right">
-                      {formatMoney(item.debt?.recovered)}
-                    </td>
+          {topAgents.length === 0 ? (
+            <EmptyState icon={Users} text="No active agents available." />
+          ) : (
+            <div className="-mx-1 overflow-x-auto px-1">
+              <table className="w-full min-w-[640px]">
+                <thead>
+                  <tr className="border-b border-slate-100 text-left dark:border-slate-800">
+                    {['Agent', 'Accounts', 'Interactions', 'Promises'].map((heading) => (
+                      <th
+                        key={heading}
+                        className="pb-3 pr-4 text-xs font-medium text-slate-500 dark:text-slate-400"
+                      >
+                        {heading}
+                      </th>
+                    ))}
+                    <th className="pb-3 text-right text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Recovered
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
 
-            {topAgents.length === 0 && (
-              <EmptyState
-                icon={Users}
-                text="No active agents available."
-              />
-            )}
-          </div>
-        </DashboardCard>
+                <tbody>
+                  {topAgents.map((item, index) => {
+                    const recovered = Number(item.debt?.recovered || 0);
+                    const share = topRecovered > 0 ? (recovered / topRecovered) * 100 : 0;
 
-        <DashboardCard
-          title="Debt Aging"
-          subtitle="Outstanding balance by age"
-        >
-          <div className="space-y-5">
-            {aging.map((item) => {
-              const amount = Number(item.amount || 0);
+                    return (
+                      <tr
+                        key={item.agent.agent_id}
+                        className="border-b border-slate-50 last:border-0 dark:border-slate-800/70"
+                      >
+                        <td className="py-3.5 pr-4">
+                          <div className="flex items-center gap-3">
+                            <span className="w-4 text-center font-serif text-sm text-slate-400 dark:text-slate-500">
+                              {index + 1}
+                            </span>
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                              {getInitials(item.agent.name)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="max-w-[180px] truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                {item.agent.name}
+                              </p>
+                              <p className="text-xs text-slate-500 dark:text-slate-500">
+                                {item.agent.extension_number
+                                  ? `Ext. ${item.agent.extension_number}`
+                                  : 'No extension'}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
 
-              const percentage =
-                totalAgingBalance > 0
-                  ? (amount / totalAgingBalance) * 100
-                  : 0;
+                        <td className="py-3.5 pr-4 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                          {formatNumber(item.accounts?.assigned)}
+                        </td>
 
-              return (
-                <div key={item.age}>
-                  <div className="flex items-start justify-between gap-3 mb-2">
-                    <span className="text-sm font-medium text-gray-700 dark:text-slate-300">
-                      {item.age} days
-                    </span>
+                        <td className="py-3.5 pr-4 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                          {formatNumber(item.interactions?.total)}
+                        </td>
 
-                    <span className="text-sm font-semibold text-gray-900 dark:text-white text-right break-words">
-                      {formatMoney(amount)}
-                    </span>
-                  </div>
+                        <td className="py-3.5 pr-4 text-sm tabular-nums text-slate-700 dark:text-slate-300">
+                          {formatNumber(item.accounts?.promised_to_pay)}
+                        </td>
 
-                  <div className="h-2 bg-gray-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-violet-500 rounded-full"
-                      style={{
-                        width: `${percentage}%`,
-                      }}
+                        <td className="py-3.5 text-right">
+                          <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                            {formatMoney(recovered)}
+                          </p>
+                          <div className="ml-auto mt-1.5 h-1 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className="h-full rounded-full bg-emerald-500"
+                              style={{ width: `${share}%` }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        <Card title="Debt aging" subtitle="Outstanding balance by age">
+          {aging.length === 0 ? (
+            <EmptyState icon={Clock3} text="No aging data available." />
+          ) : (
+            <ul className="space-y-5">
+              {aging.map((item, index) => {
+                const amount = Number(item.amount || 0);
+                const percentage = totalAgingBalance > 0 ? (amount / totalAgingBalance) * 100 : 0;
+
+                return (
+                  <li key={item.age}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                        {item.age} days
+                      </span>
+                      <span className="text-right text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                        {formatMoney(amount)}
+                      </span>
+                    </div>
+
+                    <Meter
+                      value={percentage}
+                      color={agingColors[Math.min(index, agingColors.length - 1)]}
+                      className="mt-2"
                     />
-                  </div>
 
-                  <p className="text-xs text-gray-400 dark:text-slate-500 mt-1">
-                    {formatNumber(item.accounts)} accounts
-                  </p>
-                </div>
-              );
-            })}
-
-            {aging.length === 0 && (
-              <EmptyState
-                icon={Clock3}
-                text="No aging data available."
-              />
-            )}
-          </div>
-        </DashboardCard>
+                    <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                      {formatNumber(item.accounts)} accounts, {percentage.toFixed(0)}% of balance
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
       </div>
 
-      {/* COLLECTION STATUS + PTP + ALERTS */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <DashboardCard
-          title="Collection Status"
-          subtitle="Account outcome distribution"
-        >
-          <div className="space-y-3">
-            <StatusRow
-              label="Paid"
-              value={dashboard?.collection?.paid}
-              icon={CheckCircle2}
-              iconClass="text-emerald-500"
-            />
+      {/* OUTCOMES + PTP + ATTENTION */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <Card title="Account outcomes" subtitle="Where accounts currently stand">
+          {outcomes.total > 0 && (
+            <div
+              className="mb-5 flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+              aria-hidden="true"
+            >
+              {outcomes.items.map((item) => (
+                <div
+                  key={item.label}
+                  className={item.bar}
+                  style={{ width: `${(Number(item.value || 0) / outcomes.total) * 100}%` }}
+                />
+              ))}
+            </div>
+          )}
 
-            <StatusRow
-              label="Promised to Pay"
-              value={dashboard?.collection?.promised_to_pay}
-              icon={Clock3}
-              iconClass="text-amber-500"
-            />
+          <ul className="space-y-1">
+            {outcomes.items.map(({ label, value, icon: Icon, text }) => (
+              <li
+                key={label}
+                className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  <Icon size={16} className={`${text} shrink-0`} />
+                  <span className="truncate text-sm text-slate-600 dark:text-slate-300">{label}</span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {formatNumber(value)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
 
-            <StatusRow
-              label="Follow-up Required"
-              value={dashboard?.collection?.follow_up_required}
-              icon={RefreshCw}
-              iconClass="text-blue-500"
-            />
-
-            <StatusRow
-              label="Unreachable"
-              value={dashboard?.collection?.unreachable}
-              icon={XCircle}
-              iconClass="text-gray-400"
-            />
-
-            <StatusRow
-              label="Refused to Pay"
-              value={dashboard?.collection?.refused_to_pay}
-              icon={FileWarning}
-              iconClass="text-red-500"
-            />
-
-            <StatusRow
-              label="Disputes"
-              value={dashboard?.collection?.disputes}
-              icon={AlertTriangle}
-              iconClass="text-orange-500"
-            />
-          </div>
-        </DashboardCard>
-
-        <DashboardCard
-          title="PTP Overview"
-          subtitle="Promise-to-pay activity"
-        >
+        <Card title="Promises to pay" subtitle="Commitments from customers">
           <div className="grid grid-cols-2 gap-3">
-            <PtpMetric
-              label="Total PTPs"
-              value={ptp?.total_ptps}
-            />
-
-            <PtpMetric
-              label="Due Today"
-              value={ptp?.due_today}
-              highlight
-            />
-
-            <PtpMetric
-              label="Overdue"
-              value={ptp?.overdue}
-              danger
-            />
-
-            <PtpMetric
-              label="Upcoming"
-              value={ptp?.upcoming}
-            />
+            <PtpMetric label="Total" value={ptp?.total_ptps} />
+            <PtpMetric label="Due today" value={ptp?.due_today} tone="amber" />
+            <PtpMetric label="Overdue" value={ptp?.overdue} tone="red" />
+            <PtpMetric label="Upcoming" value={ptp?.upcoming} />
           </div>
 
-          <div className="mt-4 p-4 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40">
-            <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">
+          <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-4 dark:border-blue-900/40 dark:bg-blue-950/30">
+            <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
               Total promised amount
             </p>
-
-            <p className="text-xl font-bold text-blue-900 dark:text-blue-200 mt-1 break-words">
+            <p className="mt-1 break-words font-serif text-xl font-semibold tabular-nums text-blue-900 dark:text-blue-200">
               {formatMoney(ptp?.promised_amount)}
             </p>
           </div>
-        </DashboardCard>
+        </Card>
 
-        <DashboardCard
-          title="Attention Required"
-          subtitle="Items requiring operational attention"
-        >
-          <div className="space-y-3">
-            <AlertRow
-              label="PTPs due today"
-              value={alerts?.ptps_due_today}
-              icon={Clock3}
-              className="text-amber-600"
-            />
-
-            <AlertRow
-              label="Overdue PTPs"
-              value={alerts?.overdue_ptps}
-              icon={AlertTriangle}
-              className="text-red-600"
-            />
-
-            <AlertRow
-              label="Offline agents"
-              value={alerts?.offline_agents}
-              icon={Users}
-              className="text-gray-500"
-            />
-
-            <AlertRow
-              label="Unassigned accounts"
-              value={dashboard?.accounts?.unassigned}
-              icon={BriefcaseBusiness}
-              className="text-blue-600"
-            />
-          </div>
-        </DashboardCard>
+        <Card title="Needs attention" subtitle="Items to follow up today">
+          <ul className="space-y-2">
+            <AlertRow label="Promises due today" value={alerts?.ptps_due_today} icon={Clock3} tone="text-amber-600 dark:text-amber-400" />
+            <AlertRow label="Overdue promises" value={alerts?.overdue_ptps} icon={AlertTriangle} tone="text-red-600 dark:text-red-400" />
+            <AlertRow label="Agents offline" value={alerts?.offline_agents} icon={Users} tone="text-slate-600 dark:text-slate-300" />
+            <AlertRow label="Unassigned accounts" value={dashboard?.accounts?.unassigned} icon={BriefcaseBusiness} tone="text-blue-600 dark:text-blue-400" />
+          </ul>
+        </Card>
       </div>
 
       {/* RECENT ACTIVITY */}
-      <DashboardCard
-        title="Recent Collection Activity"
-        subtitle="Latest activity across your tenant"
+      <Card
+        title="Recent activity"
+        subtitle="Latest payments and interactions across your tenant"
         action={`${activity.length} recent`}
       >
-        <div className="space-y-1">
-          {activity.map((item) => (
-            <div
-              key={item.id}
-              className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800/60 transition"
-            >
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  item.type === 'PAYMENT'
-                    ? 'bg-emerald-50 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-blue-50 dark:bg-blue-950/30 text-blue-600 dark:text-blue-400'
-                }`}
-              >
-                {item.type === 'PAYMENT' ? (
-                  <CreditCard size={18} />
-                ) : (
-                  <Activity size={18} />
-                )}
-              </div>
+        {activity.length === 0 ? (
+          <EmptyState icon={Activity} text="No recent collection activity." />
+        ) : (
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {activity.map((item) => {
+              const isPayment = item.type === 'PAYMENT';
 
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-gray-900 dark:text-white break-words">
-                  {item.activity}
-                </p>
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4"
+                >
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                      isPayment
+                        ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400'
+                        : 'bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400'
+                    }`}
+                  >
+                    {isPayment ? <CreditCard size={16} /> : <Activity size={16} />}
+                  </div>
 
-                <p className="text-xs text-gray-500 dark:text-slate-500 mt-0.5 break-words">
-                  {item.name}
-                </p>
-              </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm font-medium text-slate-900 dark:text-white">
+                      {item.activity}
+                    </p>
+                    <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-500">
+                      {item.name}
+                    </p>
+                  </div>
 
-              <span className="text-xs text-gray-400 dark:text-slate-500 whitespace-nowrap self-start sm:self-auto">
-                {formatTimeAgo(item.timestamp)}
-              </span>
-            </div>
-          ))}
-
-          {activity.length === 0 && (
-            <EmptyState
-              icon={Activity}
-              text="No recent collection activity."
-            />
-          )}
-        </div>
-      </DashboardCard>
-
-      {/* FOOTER SUMMARY */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <SummaryCard
-          label="Accounts Assigned"
-          value={`${formatNumber(
-            dashboard?.accounts?.assigned
-          )} / ${formatNumber(
-            dashboard?.accounts?.total
-          )}`}
-          icon={BriefcaseBusiness}
-        />
-
-        <SummaryCard
-          label="Interactions Today"
-          value={formatNumber(
-            dashboard?.interactions?.today
-          )}
-          icon={Activity}
-        />
-
-        <SummaryCard
-          label="Payments Today"
-          value={formatMoney(
-            dashboard?.payments?.today_amount
-          )}
-          icon={CreditCard}
-        />
-      </div>
+                  <span className="self-start whitespace-nowrap text-xs text-slate-400 sm:self-auto dark:text-slate-500">
+                    {formatTimeAgo(item.timestamp)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 };
 
-const KpiCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  iconClass,
-  trend,
-  trendUp,
-}) => {
-  return (
-    <div className="min-w-0 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md transition">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-gray-500 dark:text-slate-400">
-            {title}
-          </p>
+/* ------------------------------------------------------------------ */
+/* Building blocks                                                     */
+/* ------------------------------------------------------------------ */
 
-          <p className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white mt-2 break-words">
-            {value}
-          </p>
-        </div>
-
-        <div
-          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconClass}`}
-        >
-          <Icon size={19} />
-        </div>
-      </div>
-
-      <div className="flex items-start justify-between gap-3 mt-4">
-        <p className="text-xs text-gray-400 dark:text-slate-500 min-w-0">
-          {subtitle}
-        </p>
-
-        {trend && (
-          <span
-            className={`inline-flex items-center gap-1 text-[10px] font-semibold shrink-0 ${
-              trendUp
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-amber-600 dark:text-amber-400'
-            }`}
-          >
-            {trendUp ? (
-              <ArrowUpRight size={12} />
-            ) : (
-              <ArrowDownRight size={12} />
-            )}
-
-            {trend}
-          </span>
+const Card = ({ title, subtitle, action, className = '', children }) => (
+  <section
+    className={`min-w-0 rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 ${className}`}
+  >
+    <div className="flex flex-col gap-1 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800">
+      <div className="min-w-0">
+        <h2 className="font-serif text-base font-semibold text-slate-900 dark:text-white">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
         )}
       </div>
-    </div>
-  );
-};
 
-const DashboardCard = ({
-  title,
-  subtitle,
-  children,
-  action,
-  className = '',
-}) => {
-  return (
-    <section
-      className={`min-w-0 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden ${className}`}
+      {action && (
+        <span className="self-start whitespace-nowrap text-xs text-slate-500 sm:self-auto dark:text-slate-400">
+          {action}
+        </span>
+      )}
+    </div>
+
+    <div className="p-5">{children}</div>
+  </section>
+);
+
+const Stat = ({ label, value, note }) => (
+  <div className="min-w-0 px-5 py-4">
+    <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
+    <p className="mt-1 break-words text-lg font-semibold tabular-nums text-slate-900 dark:text-white">
+      {value}
+    </p>
+    {note && <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{note}</p>}
+  </div>
+);
+
+const Meter = ({ value, color = 'bg-blue-600', className = '' }) => (
+  <div
+    className={`h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800 ${className}`}
+    role="progressbar"
+    aria-valuenow={Math.round(value)}
+    aria-valuemin={0}
+    aria-valuemax={100}
+  >
+    <div
+      className={`h-full rounded-full transition-all duration-500 ${color}`}
+      style={{ width: `${Math.min(Math.max(value, 0), 100)}%` }}
+    />
+  </div>
+);
+
+const Row = ({ label, value, strong }) => (
+  <div className="flex items-baseline justify-between gap-4 text-sm">
+    <dt className="text-slate-500 dark:text-slate-400">{label}</dt>
+    <dd
+      className={`text-right tabular-nums ${
+        strong
+          ? 'font-semibold text-slate-900 dark:text-white'
+          : 'text-slate-700 dark:text-slate-300'
+      }`}
     >
-      <div className="px-4 sm:px-5 py-4 border-b border-gray-100 dark:border-slate-800 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-sm font-bold text-gray-900 dark:text-white">
-            {title}
-          </h2>
+      {value}
+    </dd>
+  </div>
+);
 
-          {subtitle && (
-            <p className="text-xs text-gray-500 dark:text-slate-500 mt-1">
-              {subtitle}
-            </p>
-          )}
-        </div>
-
-        {action && (
-          <span className="self-start sm:self-auto text-xs font-medium text-gray-500 dark:text-slate-500 whitespace-nowrap">
-            {action}
-          </span>
-        )}
-      </div>
-
-      <div className="p-4 sm:p-5">{children}</div>
-    </section>
-  );
+const pillStyles = {
+  ACTIVE: { badge: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400', dot: 'bg-emerald-500' },
+  PAUSED: { badge: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400', dot: 'bg-amber-500' },
+  COMPLETED: { badge: 'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400', dot: 'bg-blue-500' },
+  CANCELLED: { badge: 'bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400', dot: 'bg-red-500' },
+  DRAFT: { badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', dot: 'bg-slate-400' },
+  INACTIVE: { badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400', dot: 'bg-slate-400' },
 };
 
-const TargetRow = ({ label, value, highlight }) => {
-  return (
-    <div className="flex items-center justify-between gap-4 text-sm">
-      <span className="text-gray-500 dark:text-slate-400">
-        {label}
-      </span>
-
-      <span
-        className={`font-semibold text-right break-words ${
-          highlight
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-gray-900 dark:text-white'
-        }`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-};
-
-const MiniMetric = ({ label, value }) => {
-  return (
-    <div className="min-w-0">
-      <p className="text-[10px] uppercase tracking-wide text-gray-400 dark:text-slate-500">
-        {label}
-      </p>
-
-      <p className="text-xs font-semibold text-gray-800 dark:text-slate-200 mt-1 truncate">
-        {value}
-      </p>
-    </div>
-  );
-};
-
-const StatusBadge = ({ status }) => {
-  const normalized = String(status || '').toUpperCase();
-
-  const styles = {
-    ACTIVE:
-      'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400',
-
-    INACTIVE:
-      'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400',
-
-    COMPLETED:
-      'bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400',
-
-    PAUSED:
-      'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400',
-  };
+const StatusPill = ({ status }) => {
+  const key = String(status || '').toUpperCase();
+  const style = pillStyles[key] || pillStyles.DRAFT;
+  const label = key ? key.charAt(0) + key.slice(1).toLowerCase() : 'Unknown';
 
   return (
     <span
-      className={`inline-flex px-2 py-1 rounded-lg text-[10px] font-bold ${
-        styles[normalized] ||
-        'bg-gray-100 text-gray-600 dark:bg-slate-800 dark:text-slate-400'
-      }`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${style.badge}`}
     >
-      {status || 'UNKNOWN'}
+      <span className={`h-1.5 w-1.5 rounded-full ${style.dot}`} />
+      {label}
     </span>
   );
 };
 
-const StatusRow = ({
-  label,
-  value,
-  icon: Icon,
-  iconClass,
-}) => {
+const PtpMetric = ({ label, value, tone }) => {
+  const box =
+    tone === 'red'
+      ? 'border-red-100 bg-red-50 dark:border-red-900/40 dark:bg-red-950/20'
+      : tone === 'amber'
+      ? 'border-amber-100 bg-amber-50 dark:border-amber-900/40 dark:bg-amber-950/20'
+      : 'border-slate-100 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60';
+
+  const text =
+    tone === 'red'
+      ? 'text-red-600 dark:text-red-400'
+      : tone === 'amber'
+      ? 'text-amber-600 dark:text-amber-400'
+      : 'text-slate-900 dark:text-white';
+
   return (
-    <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl hover:bg-gray-50 dark:hover:bg-slate-800/50 transition">
-      <div className="flex items-center gap-3 min-w-0">
-        <Icon size={17} className={`${iconClass} shrink-0`} />
-
-        <span className="text-sm text-gray-600 dark:text-slate-300 truncate">
-          {label}
-        </span>
-      </div>
-
-      <span className="text-sm font-bold text-gray-900 dark:text-white shrink-0">
+    <div className={`rounded-lg border p-3 sm:p-4 ${box}`}>
+      <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
+      <p className={`mt-1 font-serif text-2xl font-semibold tabular-nums ${text}`}>
         {formatNumber(value)}
+      </p>
+    </div>
+  );
+};
+
+const AlertRow = ({ label, value, icon: Icon, tone }) => {
+  const count = Number(value || 0);
+
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5 dark:bg-slate-800/60">
+      <span className="flex min-w-0 items-center gap-3">
+        <Icon size={16} className={`${count > 0 ? tone : 'text-slate-400 dark:text-slate-500'} shrink-0`} />
+        <span className="truncate text-sm text-slate-700 dark:text-slate-300">{label}</span>
       </span>
-    </div>
-  );
-};
-
-const PtpMetric = ({
-  label,
-  value,
-  highlight,
-  danger,
-}) => {
-  return (
-    <div
-      className={`rounded-xl p-3 sm:p-4 border ${
-        danger
-          ? 'bg-red-50 dark:bg-red-950/20 border-red-100 dark:border-red-900/40'
-          : highlight
-          ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/40'
-          : 'bg-gray-50 dark:bg-slate-800/60 border-gray-100 dark:border-slate-700'
-      }`}
-    >
-      <p className="text-xs text-gray-500 dark:text-slate-400">
-        {label}
-      </p>
-
-      <p
-        className={`text-xl font-bold mt-1 ${
-          danger
-            ? 'text-red-600 dark:text-red-400'
-            : highlight
-            ? 'text-amber-600 dark:text-amber-400'
-            : 'text-gray-900 dark:text-white'
-        }`}
-      >
-        {formatNumber(value)}
-      </p>
-    </div>
-  );
-};
-
-const AlertRow = ({
-  label,
-  value,
-  icon: Icon,
-  className,
-}) => {
-  const numericValue = Number(value || 0);
-
-  return (
-    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-gray-50 dark:bg-slate-800/60">
-      <div className="flex items-center gap-3 min-w-0">
-        <Icon
-          size={17}
-          className={`${className} shrink-0`}
-        />
-
-        <span className="text-sm text-gray-700 dark:text-slate-300 truncate">
-          {label}
-        </span>
-      </div>
-
       <span
-        className={`text-sm font-bold shrink-0 ${
-          numericValue > 0
-            ? className
-            : 'text-gray-400 dark:text-slate-500'
+        className={`shrink-0 text-sm font-semibold tabular-nums ${
+          count > 0 ? tone : 'text-slate-400 dark:text-slate-500'
         }`}
       >
-        {formatNumber(numericValue)}
+        {formatNumber(count)}
       </span>
-    </div>
+    </li>
   );
 };
 
-const SummaryCard = ({
-  label,
-  value,
-  icon: Icon,
-}) => {
-  return (
-    <div className="min-w-0 flex items-center gap-4 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-      <div className="w-10 h-10 rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-600 dark:text-slate-300 flex items-center justify-center shrink-0">
-        <Icon size={18} />
-      </div>
-
-      <div className="min-w-0">
-        <p className="text-xs text-gray-500 dark:text-slate-500">
-          {label}
-        </p>
-
-        <p className="text-sm font-bold text-gray-900 dark:text-white mt-1 break-words">
-          {value}
-        </p>
-      </div>
+const EmptyState = ({ icon: Icon, text }) => (
+  <div className="flex flex-col items-center justify-center py-10 text-center">
+    <div className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+      <Icon size={19} />
     </div>
-  );
-};
+    <p className="mt-3 text-sm text-slate-500 dark:text-slate-500">{text}</p>
+  </div>
+);
 
-const EmptyState = ({
-  icon: Icon,
-  text,
-}) => {
+const DashboardSkeleton = () => {
+  const block = 'animate-pulse rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900';
+
   return (
-    <div className="py-10 flex flex-col items-center justify-center text-center">
-      <div className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-slate-800 text-gray-400 dark:text-slate-500 flex items-center justify-center">
-        <Icon size={19} />
+    <div className="mx-auto w-full max-w-[1600px] space-y-6 pb-10">
+      <div className="animate-pulse space-y-3">
+        <div className="h-8 w-64 max-w-full rounded bg-slate-200 dark:bg-slate-800" />
+        <div className="h-4 w-80 max-w-full rounded bg-slate-200 dark:bg-slate-800" />
       </div>
 
-      <p className="text-sm text-gray-500 dark:text-slate-500 mt-3">
-        {text}
-      </p>
+      <div className="h-52 animate-pulse rounded-xl bg-slate-800" />
+      <div className={`h-20 ${block}`} />
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className={`h-96 xl:col-span-2 ${block}`} />
+        <div className={`h-96 ${block}`} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <div className={`h-80 ${block}`} />
+        <div className={`h-80 ${block}`} />
+      </div>
     </div>
   );
 };

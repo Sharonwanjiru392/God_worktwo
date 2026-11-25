@@ -195,6 +195,11 @@ module.exports = (sequelize, DataTypes) => {
             allowNull: true
         },
 
+        team_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true
+        },
+
         collection_status: {
             type: DataTypes.STRING,
             defaultValue: 'NO_STATUS'

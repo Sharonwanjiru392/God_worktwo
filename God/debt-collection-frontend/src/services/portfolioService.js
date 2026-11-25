@@ -1,4 +1,3 @@
-
 import api from './api';
 
 // Get all portfolios
@@ -16,6 +15,16 @@ export const getPortfolioById = async (id) => {
 // Create a portfolio
 export const createPortfolio = async (portfolioData) => {
     const response = await api.post('/portfolios', portfolioData);
+    return response.data;
+};
+
+// Assign teams to a portfolio
+export const assignTeamsToPortfolio = async (portfolioId, team_ids) => {
+    const response = await api.put(
+        `/portfolios/${portfolioId}/teams`,
+        { team_ids }
+    );
+
     return response.data;
 };
 

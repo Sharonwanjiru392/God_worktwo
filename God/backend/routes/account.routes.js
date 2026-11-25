@@ -92,7 +92,7 @@ router.patch(
     verifyAccessToken,
     bulkDistributeAccountsToAgents
 );
-
+    
 
 // =========================
 // ASSIGN ONE ACCOUNT TO AGENT

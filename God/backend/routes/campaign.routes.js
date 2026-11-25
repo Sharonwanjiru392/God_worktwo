@@ -1,63 +1,56 @@
-const express = require('express');
 
+const express = require('express');
 const router = express.Router();
 
 const {
     createCampaign,
     getCampaigns,
     getCampaignById,
+    getCampaignAccounts,
+    getActiveCampaignAccountIds,
+    getCampaignActivity,
     updateCampaign,
-    deleteCampaign
+    updateCampaignConfiguration,
+    deleteCampaign,
+    assignAccountsToCampaign,
+    transferCampaignAccount,
+    assignAgentsToCampaign
 } = require('../controllers/campaign.controller');
 
-const {
-    verifyAccessToken
-} = require('../helpers/jwtHelper');
+const { verifyAccessToken } = require('../helpers/jwtHelper');
 
+router.post('/', verifyAccessToken, createCampaign);
 
-// =========================
-// CAMPAIGN ROUTES
-// =========================
+router.get('/', verifyAccessToken, getCampaigns);
 
-// Create campaign
+router.patch('/:id/accounts', verifyAccessToken, assignAccountsToCampaign);
+router.get(
+    '/active-account-ids',
+    verifyAccessToken,
+    getActiveCampaignAccountIds
+);
 router.post(
-    '/',
+    '/:id/transfer-account',
     verifyAccessToken,
-    createCampaign
+    transferCampaignAccount
 );
 
-
-// Get all campaigns
-router.get(
-    '/',
-    verifyAccessToken,
-    getCampaigns
-);
-
-
-// Get one campaign
-router.get(
-    '/:id',
-    verifyAccessToken,
-    getCampaignById
-);
-
-
-// Update campaign
 router.patch(
-    '/:id',
+    '/:id/configuration',
     verifyAccessToken,
-    updateCampaign
+    updateCampaignConfiguration
 );
+router.get('/:id/accounts', verifyAccessToken, getCampaignAccounts);
 
+// Campaign activity timeline
+router.get('/:id/activity', verifyAccessToken, getCampaignActivity);
 
-// Delete campaign
-router.delete(
-    '/:id',
-    verifyAccessToken,
-    deleteCampaign
-);
+router.get('/:id', verifyAccessToken, getCampaignById);
 
+router.patch('/:id', verifyAccessToken, updateCampaign);
 
+router.delete('/:id', verifyAccessToken, deleteCampaign);
+
+router.patch('/:id/agents', verifyAccessToken, assignAgentsToCampaign);
 
 module.exports = router;

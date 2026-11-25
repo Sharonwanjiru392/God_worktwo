@@ -1,21 +1,16 @@
+
 'use strict';
 
-const {
-    Model
-} = require('sequelize');
+const { Model } = require('sequelize');
 
 module.exports = (sequelize, DataTypes) => {
-
     class Interaction extends Model {
-
         static associate(models) {
             // Associations are defined in modules/index.js
         }
-
     }
 
     Interaction.init({
-
         interaction_id: {
             type: DataTypes.INTEGER,
             primaryKey: true,
@@ -30,6 +25,11 @@ module.exports = (sequelize, DataTypes) => {
         account_id: {
             type: DataTypes.INTEGER,
             allowNull: false
+        },
+
+        campaign_id: {
+            type: DataTypes.INTEGER,
+            allowNull: true
         },
 
         agent_id: {

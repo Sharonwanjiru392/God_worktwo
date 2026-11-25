@@ -8,7 +8,8 @@ const {
     Agent,
     Portfolio,
     Tenant,
-    Campaign
+    Campaign,
+    User,
 } = require('../modules');
 
 
@@ -150,26 +151,37 @@ const getDashboardSummary = async (req, res) => {
         // ---------------------------------------------
         // Payment statistics
         // ---------------------------------------------
-
-        const totalPayments = await Payment.count({
-    where: { tenant_id: tenantId }
+const totalPayments = await Payment.count({
+    where: {
+        tenant_id: tenantId,
+        status: 'RECORDED'
+    }
 });
 
 const paymentsToday = await Payment.count({
     where: {
         tenant_id: tenantId,
-        createdAt: { [Op.between]: [startOfDay, endOfDay] }
+        status: 'RECORDED',
+        createdAt: {
+            [Op.between]: [startOfDay, endOfDay]
+        }
     }
 });
 
 const totalPaymentAmount = await Payment.sum('amount', {
-    where: { tenant_id: tenantId }
+    where: {
+        tenant_id: tenantId,
+        status: 'RECORDED'
+    }
 });
 
 const todayPaymentAmount = await Payment.sum('amount', {
     where: {
         tenant_id: tenantId,
-        createdAt: { [Op.between]: [startOfDay, endOfDay] }
+        status: 'RECORDED',
+        createdAt: {
+            [Op.between]: [startOfDay, endOfDay]
+        }
     }
 });
 
@@ -586,7 +598,9 @@ const getRecentPayments = async (req, res) => {
                 'amount',
                 'payment_date',
                 'payment_method',
-                'transaction_reference'
+                'transaction_reference',
+                'status',
+                'reversed_at'
             ],
 
             order: [
@@ -625,8 +639,9 @@ const getRecentPayments = async (req, res) => {
                 amount: payment.amount,
                 payment_date: payment.payment_date,
                 payment_method: payment.payment_method,
-                transaction_reference:
-                    payment.transaction_reference
+                transaction_reference: payment.transaction_reference,
+                status: payment.status,
+                reversed_at: payment.reversed_at
             });
         }
 
@@ -659,19 +674,20 @@ const getMonthlyCollectionPerformance = async (req, res) => {
         const startOfYear = new Date(currentYear, 0, 1);
         const endOfYear = new Date(currentYear, 11, 31, 23, 59, 59, 999);
 
-        const payments = await Payment.findAll({
-            where: {
-                tenant_id: tenantId,
-                payment_date: {
-                    [Op.between]: [startOfYear, endOfYear]
-                }
-            },
-            attributes: [
-                'amount',
-                'payment_date'
-            ],
-            raw: true
-        });
+const payments = await Payment.findAll({
+    where: {
+        tenant_id: tenantId,
+        status: 'RECORDED',
+        payment_date: {
+            [Op.between]: [startOfYear, endOfYear]
+        }
+    },
+    attributes: [
+        'amount',
+        'payment_date'
+    ],
+    raw: true
+});
 
         const months = [
             'Jan',
@@ -1415,7 +1431,9 @@ const getRecentActivity = async (req, res) => {
                 'account_id',
                 'recorded_by',
                 'amount',
-                'payment_date'
+                'payment_date',
+                'status',
+                'reversed_at'
             ],
 
             order: [
@@ -1475,36 +1493,44 @@ const getRecentActivity = async (req, res) => {
         }
 
         // Payment activities
-        for (const payment of payments) {
+// Payment activities
+for (const payment of payments) {
 
-            const agent = payment.recorded_by
-                ? await Agent.findOne({
-                    where: {
-                        agent_id: payment.recorded_by,
-                        tenant_id: tenantId
-                    },
+    const user = payment.recorded_by
+        ? await User.findOne({
+            where: {
+                user_id: payment.recorded_by,
+                tenant_id: tenantId
+            },
 
-                    attributes: [
-                        'agent_id',
-                        'first_name',
-                        'last_name'
-                    ],
+            attributes: [
+                'user_id',
+                'email',
+                'role'
+            ],
 
-                    raw: true
-                })
-                : null;
+            raw: true
+        })
+        : null;
 
-            const firstName = agent?.first_name || 'Unknown';
-            const lastName = agent?.last_name || '';
+    const isReversed = payment.status === 'REVERSED';
 
-            activities.push({
-                id: `payment-${payment.payment_id}`,
-                type: 'PAYMENT',
-                name: `${firstName} ${lastName}`.trim(),
-                activity: 'Recorded a payment',
-                timestamp: payment.payment_date
-            });
-        }
+    activities.push({
+        id: `payment-${payment.payment_id}`,
+        type: 'PAYMENT',
+        payment_id: payment.payment_id,
+        account_id: payment.account_id,
+        name: user?.email || 'Unknown user',
+        role: user?.role || null,
+        activity: isReversed
+            ? 'Recorded a payment (later reversed)'
+            : 'Recorded a payment',
+        amount: payment.amount,
+        status: payment.status,
+        reversed_at: payment.reversed_at,
+        timestamp: payment.payment_date
+    });
+}
 
         // Sort newest activity first
         activities.sort(
@@ -1571,15 +1597,16 @@ const getTargetVsActual = async (req, res) => {
         );
 
         // Get payments made this month
-        const actual = await Payment.sum('amount', {
-            where: {
-                tenant_id: tenantId,
-                payment_date: {
-                    [Op.gte]: startOfMonth,
-                    [Op.lt]: startOfNextMonth
-                }
-            }
-        });
+const actual = await Payment.sum('amount', {
+    where: {
+        tenant_id: tenantId,
+        status: 'RECORDED',
+        payment_date: {
+            [Op.gte]: startOfMonth,
+            [Op.lt]: startOfNextMonth
+        }
+    }
+});
 
         const actualCollected = Number(actual || 0);
 
