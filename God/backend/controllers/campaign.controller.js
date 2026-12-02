@@ -17,7 +17,9 @@ const {
     Account,
     Payment,
     Interaction,
-    PortfolioTeam
+    PortfolioTeam,
+    TenantConfiguration,
+    PlatformSetting
 } = require('../modules');
 
 const getTenantId = (req) => Number(req.user.tenantId);
@@ -806,7 +808,10 @@ const createCampaign = async (req, res) => {
         transaction = await sequelize.transaction();
 
         const tenantId = getTenantId(req);
-
+        const tenantConfiguration = await TenantConfiguration.findOne({ where: { tenant_id: tenantId }, transaction });
+        const campaignPolicies = await PlatformSetting.findAll({ where:{setting_key:['default_campaign_priority','default_campaign_duration_days']}, transaction });
+        const campaignDefaults = Object.fromEntries(campaignPolicies.map(row=>[row.setting_key,row.setting_value]));
+        const campaignSettings = { default_priority:campaignDefaults.default_campaign_priority || 'MEDIUM', default_duration_days:Number(campaignDefaults.default_campaign_duration_days || 30), ...(tenantConfiguration?.settings?.campaign || {}) };
         const {
             campaign_name,
             description,
@@ -853,7 +858,13 @@ const createCampaign = async (req, res) => {
             );
         }
 
-        const dateError = validateDates(start_date, end_date);
+        const effectiveStartDate = start_date || new Date();
+        let effectiveEndDate = end_date;
+        if (!effectiveEndDate) { effectiveEndDate = new Date(effectiveStartDate); effectiveEndDate.setDate(effectiveEndDate.getDate() + Number(campaignSettings.default_duration_days || 30)); }
+
+        if (campaignSettings.require_recovery_goal && Number(collection_rate_goal || 0) <= 0) { await transaction.rollback(); return sendError(res, 400, 'A recovery goal is required by your tenant campaign settings.'); }
+
+        const dateError = validateDates(effectiveStartDate, effectiveEndDate);
         const goalError = validateGoals(req.body);
 
         if (dateError || goalError) {
@@ -892,9 +903,9 @@ const createCampaign = async (req, res) => {
             campaign_name: campaign_name.trim(),
             description: description || null,
             status: status || 'DRAFT',
-            priority: priority || 'MEDIUM',
-            start_date: start_date || null,
-            end_date: end_date || null,
+            priority: priority || campaignSettings.default_priority || 'MEDIUM',
+            start_date: effectiveStartDate,
+            end_date: effectiveEndDate,
             recovery_goal: 0,
             contact_goal: 0,
             promise_to_pay_goal: 0,
@@ -960,7 +971,6 @@ const createCampaign = async (req, res) => {
 const getCampaigns = async (req, res) => {
     try {
         const tenantId = getTenantId(req);
-
         const campaigns = await Campaign.findAll({
             where: { tenant_id: tenantId },
             include: campaignIncludes,
@@ -991,7 +1001,6 @@ const getCampaigns = async (req, res) => {
 const getCampaignById = async (req, res) => {
     try {
         const tenantId = getTenantId(req);
-
         const campaign = await Campaign.findOne({
             where: {
                 campaign_id: Number(req.params.id),
@@ -1078,7 +1087,6 @@ const getCampaignAccounts = async (req, res) => {
 const getActiveCampaignAccountIds = async (req, res) => {
     try {
         const tenantId = getTenantId(req);
-
         const activeCampaigns = await Campaign.findAll({
             where: {
                 tenant_id: tenantId,
@@ -1490,7 +1498,13 @@ const updateCampaignConfiguration = async (req, res) => {
             return sendError(res, 400, 'Invalid campaign priority');
         }
 
-        const dateError = validateDates(start_date, end_date);
+        const effectiveStartDate = start_date || new Date();
+        let effectiveEndDate = end_date;
+        if (!effectiveEndDate) { effectiveEndDate = new Date(effectiveStartDate); effectiveEndDate.setDate(effectiveEndDate.getDate() + Number(campaignSettings.default_duration_days || 30)); }
+
+        if (campaignSettings.require_recovery_goal && Number(collection_rate_goal || 0) <= 0) { await transaction.rollback(); return sendError(res, 400, 'A recovery goal is required by your tenant campaign settings.'); }
+
+        const dateError = validateDates(effectiveStartDate, effectiveEndDate);
         const goalError = validateGoals(req.body);
 
         if (dateError || goalError) {

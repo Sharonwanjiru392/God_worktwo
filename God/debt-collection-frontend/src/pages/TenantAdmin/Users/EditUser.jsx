@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getUserById, updateUser } from '../../../services/userService';
+import { getTenantRoles } from '../../../services/tenantRoleService';
 
 const EditUser = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const EditUser = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [customRoles,setCustomRoles]=useState([]);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -23,7 +25,8 @@ const EditUser = () => {
         setLoading(true);
         setError('');
 
-        const response = await getUserById(id);
+        const [response,roleResponse] = await Promise.all([getUserById(id),getTenantRoles()]);
+        setCustomRoles(roleResponse.data||[]);
         const user = response?.data;
 
         if (!user) {
@@ -35,6 +38,7 @@ const EditUser = () => {
           email: user.email || '',
           role: user.role || 'AGENT',
           status: user.status || 'PENDING',
+          custom_role_id: user.custom_role_id ? String(user.custom_role_id) : '',
         });
       } catch (err) {
         console.error('Load user error:', err);
@@ -55,6 +59,7 @@ const EditUser = () => {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === 'role' ? {custom_role_id:''} : {}),
     }));
   };
 
@@ -76,6 +81,7 @@ const EditUser = () => {
         email: formData.email.trim(),
         role: formData.role,
         status: formData.status,
+        custom_role_id: formData.custom_role_id ? Number(formData.custom_role_id) : null,
       });
 
       setSuccess('User updated successfully.');
@@ -172,6 +178,14 @@ const EditUser = () => {
                   required
                   className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3.5 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900 dark:text-white"
                 />
+              </div>
+
+              <div>
+                <label htmlFor="custom_role_id" className="mb-2 block text-sm font-medium text-gray-700 dark:text-slate-300">Custom permissions</label>
+                <select id="custom_role_id" name="custom_role_id" value={formData.custom_role_id} onChange={handleChange} disabled={saving} className="h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white">
+                  <option value="">Use standard {formData.role.replaceAll('_',' ')} permissions</option>
+                  {customRoles.filter(role=>role.base_role===formData.role).map(role=><option key={role.tenant_role_id} value={role.tenant_role_id}>{role.name}</option>)}
+                </select>
               </div>
 
               <div>

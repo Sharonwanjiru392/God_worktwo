@@ -1,0 +1,11 @@
+'use strict';
+const router = require('express').Router();
+const { list, create, update, remove } = require('../controllers/reportDefinition.controller');
+const { verifyAccessToken, restrict } = require('../helpers/jwtHelper');
+const { requireTenantModule } = require('../helpers/requireTenantModule');
+router.use(verifyAccessToken, restrict('TENANT_ADMIN','MANAGER','FINANCE_OFFICER'), requireTenantModule('advanced_reporting'));
+router.get('/', list);
+router.post('/', restrict('TENANT_ADMIN','MANAGER'), create);
+router.put('/:id', restrict('TENANT_ADMIN','MANAGER'), update);
+router.delete('/:id', restrict('TENANT_ADMIN','MANAGER'), remove);
+module.exports = router;

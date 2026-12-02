@@ -1,0 +1,2 @@
+'use strict';
+module.exports={async up(q,S){await q.addColumn('users','failed_login_attempts',{type:S.INTEGER,allowNull:false,defaultValue:0});await q.addColumn('users','locked_until',{type:S.DATE,allowNull:true});await q.addColumn('users','password_changed_at',{type:S.DATE,allowNull:true});},async down(q){await q.removeColumn('users','password_changed_at');await q.removeColumn('users','locked_until');await q.removeColumn('users','failed_login_attempts');}};

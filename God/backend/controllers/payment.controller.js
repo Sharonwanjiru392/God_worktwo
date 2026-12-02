@@ -10,10 +10,13 @@ const {
     Team,
     Agent,
     Portfolio,
-    Client
+    Client,
+    TenantConfiguration,
+    PlatformSetting
 } = require('../modules');
 
 const MAX_MONEY_CENTS = 999999999999999; // DECIMAL(15,2)
+const { createTenantNotification } = require('../helpers/tenantNotifications');
 
 /**
  * Parse a monetary value without using floating-point arithmetic.
@@ -112,7 +115,11 @@ const createPayment = async (req, res) => {
             });
         }
 
-        const validMethods = ['MPESA', 'BANK', 'CASH', 'CARD', 'OTHER'];
+        const configuration = await TenantConfiguration.findOne({ where:{ tenant_id:tenantId } });
+        const globalMethodsSetting = await PlatformSetting.findOne({ where:{setting_key:'supported_payment_methods'} });
+        const globalMethods = String(globalMethodsSetting?.setting_value || 'MPESA,BANK,CASH,CARD,OTHER').split(',').map(x=>x.trim()).filter(Boolean);
+        const tenantMethods = configuration?.settings?.payments?.allowed_methods;
+        const validMethods = Array.isArray(tenantMethods) ? tenantMethods.filter(method => globalMethods.includes(method)) : globalMethods;
 
         if (!validMethods.includes(payment_method)) {
             return res.status(400).json({
@@ -310,6 +317,10 @@ const createPayment = async (req, res) => {
 
         await transaction.commit();
         transaction = null;
+
+        try {
+            await createTenantNotification({tenantId,eventKey:`payment_received:${payment.payment_id}`,type:'PAYMENT_RECEIVED',preference:'payment_received',title:'Payment received',message:`Payment ${payment.amount} ${payment.payment_method} was recorded for account ${account.account_number || account.account_id}.`,entityType:'ACCOUNT',entityId:account.account_id,audienceRoles:['TENANT_ADMIN','MANAGER','FINANCE_OFFICER']});
+        } catch (notificationError) { console.error('Payment notification could not be recorded:',notificationError.message); }
 
         return res.status(201).json({
             success: true,

@@ -1,0 +1,2 @@
+'use strict';
+module.exports=(sequelize,DataTypes)=>sequelize.define('TenantConfiguration',{tenant_configuration_id:{type:DataTypes.INTEGER,primaryKey:true,autoIncrement:true},tenant_id:{type:DataTypes.INTEGER,allowNull:false,unique:true},settings:{type:DataTypes.JSON,allowNull:false,defaultValue:{},get(){const value=this.getDataValue('settings');if(typeof value!=='string')return value;try{return JSON.parse(value);}catch{return {};}}},updated_by:{type:DataTypes.INTEGER,allowNull:true}},{tableName:'tenant_configurations',timestamps:true});

@@ -37,6 +37,7 @@ module.exports = (sequelize, DataTypes) => {
                 type: DataTypes.INTEGER,
                 allowNull: true
             },
+            custom_role_id: { type: DataTypes.INTEGER, allowNull: true },
 
             status: {
                 type: DataTypes.ENUM(
@@ -58,11 +59,18 @@ module.exports = (sequelize, DataTypes) => {
                 allowNull: true
             },
             
+            failed_login_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+            locked_until: { type: DataTypes.DATE, allowNull: true },
+            password_changed_at: { type: DataTypes.DATE, allowNull: true },
+            mfa_secret_encrypted: { type: DataTypes.TEXT, allowNull: true },
+            mfa_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+            mfa_failed_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
             profile_photo: {
                 type: DataTypes.STRING(500),
                 allowNull: true,
                 defaultValue: null
-            }
+            },
+            agent_preferences: { type: DataTypes.JSON, allowNull: true, defaultValue: {} }
         },
         {
             tableName: 'users',

@@ -17,7 +17,7 @@ import PaymentStats from "./PaymentStats";
 import PaymentTable from "./PaymentTable";
 
 const Payments = () => {
-    const { user } = useAuth();
+    const { user, tenantModules, isSuperAdmin } = useAuth();
     const location = useLocation();
 
     const [payments, setPayments] = useState([]);
@@ -33,7 +33,7 @@ const Payments = () => {
         "MANAGER"
     ].includes(user?.role);
 
-    const canViewAnalytics = canViewReversals;
+    const canViewAnalytics = canViewReversals && (isSuperAdmin || tenantModules.advanced_analytics);
 
     const loadPayments = useCallback(async () => {
         setLoading(true);

@@ -5,8 +5,8 @@ export const getDashboardSummary = async () => {
   return response.data;
 };
 
-export const getAgentPerformance = async () => {
-  const response = await api.get('/reports/agents');
+export const getAgentPerformance = async (params = {}) => {
+  const response = await api.get('/reports/agents', { params });
   return response.data;
 };
 
@@ -25,8 +25,8 @@ export const getTargetVsActual = async () => {
   return response.data;
 };
 
-export const getRecentPayments = async () => {
-  const response = await api.get('/reports/payments/recent');
+export const getRecentPayments = async (params = {}) => {
+  const response = await api.get('/reports/payments/recent', { params });
   return response.data;
 };
 
@@ -45,8 +45,8 @@ export const getDebtAging = async () => {
   return response.data;
 };
 
-export const getCampaignPerformance = async () => {
-  const response = await api.get('/reports/campaigns');
+export const getCampaignPerformance = async (params = {}) => {
+  const response = await api.get('/reports/campaigns', { params });
   return response.data;
 };
 
@@ -64,3 +64,5 @@ export const getRecentActivity = async () => {
   const response = await api.get('/reports/activity/recent');
   return response.data;
 };
+export const getTeamPerformance = async (params = {}) => (await api.get('/reports/teams', { params })).data;
+export const getPTPDetails = async (params = {}) => (await api.get('/reports/ptp/details', { params })).data;

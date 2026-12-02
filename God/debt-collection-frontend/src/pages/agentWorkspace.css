@@ -1,0 +1,18 @@
+.agent-workspace-light { background-color: #f8fafc !important; color: #0f172a !important; }
+.agent-workspace-light [class*="bg-[#"] { background-color: #ffffff !important; }
+.agent-workspace-light [class*="bg-white/"] { background-color: #f1f5f9 !important; }
+.agent-workspace-light [class*="bg-slate-700"],
+.agent-workspace-light [class*="bg-slate-800"],
+.agent-workspace-light [class*="bg-slate-900"] { background-color: #e2e8f0 !important; }
+.agent-workspace-light [class*="border-white/"] { border-color: #e2e8f0 !important; }
+.agent-workspace-light [class~="text-slate-100"],
+.agent-workspace-light [class~="text-slate-200"],
+.agent-workspace-light [class~="text-slate-300"] { color: #1e293b !important; }
+.agent-workspace-light [class~="text-slate-400"],
+.agent-workspace-light [class~="text-slate-500"],
+.agent-workspace-light [class~="text-slate-600"] { color: #64748b !important; }
+.agent-workspace-light input,
+.agent-workspace-light select,
+.agent-workspace-light textarea { color: #0f172a; }
+.agent-workspace-light input::placeholder,
+.agent-workspace-light textarea::placeholder { color: #94a3b8; }

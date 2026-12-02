@@ -1,9 +1,11 @@
 import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useAgentLanguage } from '../../contexts/AgentLanguageContext';
 
 const Sidebar = ({ isOpen, onClose }) => {
-  const { user, isSuperAdmin, isTenantAdmin } = useAuth();
+  const { user, isSuperAdmin, isTenantAdmin, tenantModules } = useAuth();
+  const { t } = useAgentLanguage();
   const role = user?.role;
 
   const superAdminLinks = [
@@ -16,6 +18,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: '/subscription-notifications', label: 'Subscription Notifications' },
     { to: '/audit-logs', label: 'Audit Logs' },
     { to: '/platform-settings', label: 'Platform Settings' },
+    { to: '/feature-management', label: 'Feature Management' },
   ];
 
   const tenantAdminLinks = [
@@ -28,8 +31,10 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: '/accounts', label: 'Accounts' },
     { to: '/campaigns', label: 'Campaigns' },
     { to: '/payments', label: 'Payments' },
-    { to: '/reports', label: 'Reports' },
+    { to: '/reports', label: 'Reports', moduleKey: 'advanced_reporting' },
     { to: '/settings', label: 'Settings' },
+    { to: '/tickets', label: 'Tickets', moduleKey: 'tickets_support' },
+    { to: '/agent-tasks', label: 'Agent Tasks' },
   ];
 
   // Managers can oversee collection operations and view payment reporting.
@@ -39,12 +44,12 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: '/', label: 'Dashboard' },
     { to: '/agents', label: 'Agents' },
     { to: '/teams', label: 'Teams' },
-    { to: '/clients', label: 'Clients' },
-    { to: '/portfolios', label: 'Portfolios' },
     { to: '/accounts', label: 'Accounts' },
     { to: '/campaigns', label: 'Campaigns' },
     { to: '/payments', label: 'Payments' },
-    { to: '/reports', label: 'Reports' },
+    { to: '/reports', label: 'Reports', moduleKey: 'advanced_reporting' },
+    { to: '/tickets', label: 'Tickets', moduleKey: 'tickets_support' },
+    { to: '/agent-tasks', label: 'Agent Tasks' },
   ];
 
   const financeOfficerLinks = [
@@ -53,18 +58,44 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: '/portfolios', label: 'Portfolios' },
     { to: '/accounts', label: 'Accounts' },
     { to: '/payments', label: 'Payments' },
-    { to: '/reports', label: 'Reports' },
+    { to: '/reports', label: 'Reports', moduleKey: 'advanced_reporting' },
   ];
+
+  const agentLinks = [
+    { to: '/', label: 'Dashboard' },
+    { to: '/my-accounts', label: 'My Accounts' },
+    { to: '/my-campaigns', label: 'My Campaigns' },
+    { to: '/my-tasks', label: 'My Tasks' },
+    { to: '/my-payments', label: 'Payments' },
+    { to: '/my-performance', label: 'My Performance' },
+    { to: '/my-notifications', label: 'Notifications' },
+    { to: '/my-profile', label: 'My Account' },
+    ...(tenantModules.communication_telephony ? [
+      { to: '/agent-telephony', label: 'Telephony' },
+      { to: '/agent-sms', label: 'SMS' },
+    ] : []),
+    ...(tenantModules.tickets_support ? [{ to: '/agent-tickets', label: 'My Tickets' }] : []),
+  ];
+
+  const tenantModuleLinks = isTenantAdmin ? [
+    { key: 'communication_telephony', label: 'Communication & Telephony' },
+    { key: 'email_services', label: 'Email Services' },
+    { key: 'tickets_support', label: 'Ticketing & Support' },
+    { key: 'quality_assurance', label: 'Quality Assurance' },
+    { key: 'customer_portal', label: 'Customer Portal' },
+  ].filter((item) => tenantModules[item.key]).map((item) => ({ to: '/tenant-modules/' + item.key, label: item.label })) : [];
 
   const links = isSuperAdmin
     ? superAdminLinks
     : isTenantAdmin
-      ? tenantAdminLinks
+      ? [...tenantAdminLinks, ...tenantModuleLinks]
       : role === 'MANAGER'
         ? managerLinks
         : role === 'FINANCE_OFFICER'
           ? financeOfficerLinks
-          : [];
+          : role === 'AGENT'
+            ? agentLinks
+            : [];
 
   const roleDescription = isSuperAdmin
     ? 'Platform Administration'
@@ -74,6 +105,8 @@ const Sidebar = ({ isOpen, onClose }) => {
         ? 'Collection Management'
         : role === 'FINANCE_OFFICER'
           ? 'Finance'
+            : role === 'AGENT'
+              ? 'Collection Workspace'
           : 'CollectPro';
 
   const handleNavigation = () => {
@@ -132,7 +165,7 @@ const Sidebar = ({ isOpen, onClose }) => {
         </div>
 
         <nav className="flex-1 p-3 sm:p-4 space-y-1 overflow-y-auto">
-          {links.map((link) => (
+          {links.filter((link) => !link.moduleKey || isSuperAdmin || tenantModules[link.moduleKey]).map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
@@ -146,7 +179,7 @@ const Sidebar = ({ isOpen, onClose }) => {
                 }`
               }
             >
-              {link.label}
+              {role==='AGENT'?t(link.label):link.label}
             </NavLink>
           ))}
         </nav>

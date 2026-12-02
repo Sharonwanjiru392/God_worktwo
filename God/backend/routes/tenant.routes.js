@@ -7,6 +7,7 @@ const {
     getAllTenants,
     getTenantById,
     updateTenantCollectionTarget,
+    updateTenantProfile,
     activateTenant,
     deactivateTenant
 } = require('../controllers/tenant.controller');
@@ -35,16 +36,22 @@ router.get(
 router.get(
     '/:id',
     verifyAccessToken,
-    restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
+    restrict('SUPER_ADMIN', 'TENANT_ADMIN', 'MANAGER', 'FINANCE_OFFICER'),
     getTenantById
 );
 
 // Update tenant monthly collection target
 
 router.patch(
+    '/:id/profile',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
+    updateTenantProfile
+);
+router.patch(
     '/:id/collection-target',
     verifyAccessToken,
-    restrict('SUPER_ADMIN'),
+    restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
     updateTenantCollectionTarget
 );
 

@@ -31,6 +31,19 @@ const PlatformSetting = require('../models/platformSetting.model')(
     sequelize,
     DataTypes
 );
+const TenantModule = require('../models/tenantModule.model')(sequelize, DataTypes);
+const TenantModuleConfig = require('../models/tenantModuleConfig.model')(sequelize, DataTypes);
+const QualityEvaluation = require('../models/qualityEvaluation.model')(sequelize, DataTypes);
+const ReportSchedule = require('../models/reportSchedule.model')(sequelize, DataTypes);
+const ReportRun = require('../models/reportRun.model')(sequelize, DataTypes);
+const ReportDefinition = require('../models/reportDefinition.model')(sequelize, DataTypes);
+const TenantConfiguration = require('../models/tenantConfiguration.model')(sequelize, DataTypes);
+const TenantRole = require('../models/tenantRole.model')(sequelize, DataTypes);
+const TenantNotification = require('../models/tenantNotification.model')(sequelize, DataTypes);
+const PlatformBackupRun = require('../models/platformBackupRun.model')(sequelize, DataTypes);
+const ApiKey = require('../models/apiKey.model')(sequelize, DataTypes);
+const Ticket = require('../models/ticket.model')(sequelize, DataTypes);
+const AgentTask = require('../models/agentTask.model')(sequelize, DataTypes);
 
 const Subscription = require('../models/subscription.model')(
     sequelize,
@@ -831,6 +844,23 @@ User.belongsToMany(Team, {
 // EXPORT MODELS
 // =========================
 
+Tenant.hasOne(TenantConfiguration, { foreignKey: 'tenant_id', as: 'configuration' });
+Tenant.hasMany(TenantRole, { foreignKey: 'tenant_id', as: 'customRoles' });
+TenantRole.belongsTo(Tenant, { foreignKey: 'tenant_id', as: 'tenant' });
+Tenant.hasMany(TenantNotification, { foreignKey: 'tenant_id', as: 'notifications' });
+TenantNotification.belongsTo(Tenant, { foreignKey: 'tenant_id', as: 'tenant' });
+TenantRole.hasMany(User, { foreignKey: 'custom_role_id', as: 'users' });
+User.belongsTo(TenantRole, { foreignKey: 'custom_role_id', as: 'customRole' });
+TenantConfiguration.belongsTo(Tenant, { foreignKey: 'tenant_id', as: 'tenant' });
+Tenant.hasMany(ReportSchedule, { foreignKey: 'tenant_id', as: 'reportSchedules' });
+ReportSchedule.belongsTo(Tenant, { foreignKey: 'tenant_id', as: 'tenant' });
+Tenant.hasMany(ReportRun, { foreignKey: 'tenant_id', as: 'reportRuns' });
+ReportRun.belongsTo(Tenant, { foreignKey: 'tenant_id', as: 'tenant' });
+ReportSchedule.hasMany(ReportRun, { foreignKey: 'schedule_id', as: 'runs' });
+ReportRun.belongsTo(ReportSchedule, { foreignKey: 'schedule_id', as: 'schedule' });
+Agent.hasMany(QualityEvaluation, { foreignKey: 'agent_id', as: 'qualityEvaluations' });
+QualityEvaluation.belongsTo(Agent, { foreignKey: 'agent_id', as: 'agent' });
+
 module.exports = {
     sequelize,
     User,
@@ -852,6 +882,19 @@ module.exports = {
     CampaignTeam,
     AuditLog,
     PlatformSetting,
+    TenantModule,
+    TenantModuleConfig,
+    QualityEvaluation,
+    ReportSchedule,
+    ReportRun,
+    ReportDefinition,
+    TenantConfiguration,
+    TenantRole,
+    TenantNotification,
+    PlatformBackupRun,
+    ApiKey,
+    Ticket,
+    AgentTask,
     Subscription,
     SubscriptionPayment,
     SubscriptionNotification,

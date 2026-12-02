@@ -1,0 +1,6 @@
+'use strict';
+module.exports={async up(q,S){await q.createTable('tenant_notifications',{
+ notification_id:{type:S.INTEGER,autoIncrement:true,primaryKey:true,allowNull:false},tenant_id:{type:S.INTEGER,allowNull:false,references:{model:'tenants',key:'tenant_id'},onUpdate:'CASCADE',onDelete:'CASCADE'},
+ event_key:{type:S.STRING(190),allowNull:false},type:{type:S.STRING(40),allowNull:false},title:{type:S.STRING(160),allowNull:false},message:{type:S.STRING(700),allowNull:false},entity_type:{type:S.STRING(40),allowNull:true},entity_id:{type:S.INTEGER,allowNull:true},is_read:{type:S.BOOLEAN,allowNull:false,defaultValue:false},
+ createdAt:{type:S.DATE,allowNull:false,defaultValue:S.fn('NOW')},updatedAt:{type:S.DATE,allowNull:false,defaultValue:S.fn('NOW')}
+});await q.addIndex('tenant_notifications',['tenant_id','event_key'],{unique:true,name:'idx_tenant_notification_dedupe'});await q.addIndex('tenant_notifications',['tenant_id','is_read','createdAt'],{name:'idx_tenant_notification_unread'});await q.addIndex('interactions',['tenant_id','outcome','promise_date'],{name:'idx_interactions_tenant_ptp_due'});},async down(q){await q.removeIndex('interactions','idx_interactions_tenant_ptp_due');await q.dropTable('tenant_notifications');}};

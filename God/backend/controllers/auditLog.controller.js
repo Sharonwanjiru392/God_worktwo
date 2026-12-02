@@ -1,4 +1,5 @@
 const { AuditLog, User, Tenant } = require('../modules');
+const { Op } = require('sequelize');
 
 const getAllAuditLogs = async (req, res) => {
     try {
@@ -72,7 +73,51 @@ const getAuditLogById = async (req, res) => {
     }
 };
 
+
+const getTenantAuditLogs = async (req, res) => {
+    try {
+        const { start_date, end_date, action, entity_type, search } = req.query;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+        const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+        const where = { tenant_id: req.user.tenantId };
+
+        if (action) where.action = action;
+        if (entity_type) where.entity_type = entity_type;
+        if (start_date || end_date) {
+            where.created_at = {};
+            if (start_date) where.created_at[Op.gte] = new Date(`${start_date}T00:00:00.000Z`);
+            if (end_date) where.created_at[Op.lte] = new Date(`${end_date}T23:59:59.999Z`);
+        }
+        if (search) {
+            where[Op.or] = [
+                { action: { [Op.like]: `%${search}%` } },
+                { description: { [Op.like]: `%${search}%` } },
+                { entity_type: { [Op.like]: `%${search}%` } },
+                { '$user.email$': { [Op.like]: `%${search}%` } },
+                { '$user.role$': { [Op.like]: `%${search}%` } }
+            ];
+        }
+
+        const { rows, count } = await AuditLog.findAndCountAll({
+            where,
+            include: [{ model: User, as: 'user', attributes: ['user_id', 'email', 'role'] }],
+            order: [['created_at', 'DESC']],
+            limit,
+            offset: (page - 1) * limit
+        });
+
+        return res.status(200).json({
+            success: true,
+            data: rows,
+            pagination: { page, limit, total: count, pages: Math.ceil(count / limit) }
+        });
+    } catch (error) {
+        console.error('Failed to fetch tenant audit logs:', error);
+        return res.status(500).json({ success: false, message: 'Failed to fetch audit activity.' });
+    }
+};
 module.exports = {
     getAllAuditLogs,
+    getTenantAuditLogs,
     getAuditLogById
 };

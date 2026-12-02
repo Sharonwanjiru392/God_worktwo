@@ -1,6 +1,8 @@
 require('dotenv').config();
+require('dotenv').config({ path: require('path').join(__dirname, '.env.integration'), override: true });
 
 const express = require('express');
+const { auditMutations } = require('./middleware/auditMutations');
 const cors = require('cors');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
@@ -19,12 +21,31 @@ const reportRoutes = require('./routes/report.routes');
 const campaignRoutes = require('./routes/campaign.routes');
 const auditLogRoutes = require('./routes/auditLog.routes');
 const platformSettingsRoutes = require('./routes/platformSettings.routes');
+const apiKeyRoutes = require('./routes/apiKey.routes');
+const agentWorkspaceRoutes = require('./routes/agentWorkspace.routes');
+const ticketRoutes = require('./routes/ticket.routes');
+const agentTaskRoutes = require('./routes/agentTask.routes');
+const managerWorkspaceRoutes = require('./routes/managerWorkspace.routes');
+const platformHealthRoutes = require('./routes/platformHealth.routes');
+const platformBackupRoutes = require('./routes/platformBackup.routes');
+const tenantModuleRoutes = require('./routes/tenantModule.routes');
+const tenantModuleConfigRoutes = require('./routes/tenantModuleConfig.routes');
+const qualityEvaluationRoutes = require('./routes/qualityEvaluation.routes');
+const reportScheduleRoutes = require('./routes/reportSchedule.routes');
+const reportRunRoutes = require('./routes/reportRun.routes');
+const reportDefinitionRoutes = require('./routes/reportDefinition.routes');
+const tenantConfigurationRoutes = require('./routes/tenantConfiguration.routes');
+const tenantRoleRoutes = require('./routes/tenantRole.routes');
+const tenantNotificationRoutes = require('./routes/tenantNotification.routes');
 const subscriptionRoutes = require('./routes/subscription.routes');
 const subscribtionJob = require('./jobs/subscriptionJob');
 const subscriptionPaymentRoutes = require('./routes/subscriptionPayment.routes');
 const subscriptionRenewalRoutes = require('./routes/subscriptionRenewal.routes');
 const subscriptionNotificationRoutes = require('./routes/subscriptionNotification.routes');
 const {startSubscriptionNotificationScheduler} = require('./services/subscriptionScheduler.service');
+const {startReportScheduleRunner} = require('./services/reportScheduleRunner.service');
+const {startTenantNotificationScheduler} = require('./services/tenantNotificationScheduler.service');
+const {startPlatformBackupScheduler} = require('./services/platformBackup.service');
 const paymentReversalRoutes = require("./routes/paymentReversalRoutes");
 
 const app = express();
@@ -52,6 +73,7 @@ app.use(cors({
 
 // Read JSON requests
 app.use(express.json());
+app.use(auditMutations);
 
 // Serve uploaded profile photos
 const path = require('path');
@@ -65,6 +87,7 @@ app.use(
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 200, // Allow up to 200 requests per IP in 15 minutes
+    skip: (req) => req.method === 'GET' && req.originalUrl.split('?')[0] === '/api/agents',
     standardHeaders: true,
     legacyHeaders: false,
     message: {
@@ -90,6 +113,22 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/campaigns', campaignRoutes);
 app.use('/api/audit-logs', auditLogRoutes);
 app.use('/api/platform-settings', platformSettingsRoutes);
+app.use('/api/api-keys', apiKeyRoutes);
+app.use('/api/agent-workspace', agentWorkspaceRoutes);
+app.use('/api/tickets', ticketRoutes);
+app.use('/api/agent-tasks', agentTaskRoutes);
+app.use('/api/manager-workspace', managerWorkspaceRoutes);
+app.use('/api/platform/health', platformHealthRoutes);
+app.use('/api/platform/backups', platformBackupRoutes);
+app.use('/api/tenant-modules', tenantModuleRoutes);
+app.use('/api/tenant-module-config', tenantModuleConfigRoutes);
+app.use('/api/quality-evaluations', qualityEvaluationRoutes);
+app.use('/api/report-schedules', reportScheduleRoutes);
+app.use('/api/report-runs', reportRunRoutes);
+app.use('/api/report-definitions', reportDefinitionRoutes);
+app.use('/api/tenant-configuration', tenantConfigurationRoutes);
+app.use('/api/tenant-roles', tenantRoleRoutes);
+app.use('/api/tenant-notifications', tenantNotificationRoutes);
 app.use('/api/subscriptions', subscriptionRoutes);
 app.use('/api/subscription-payments', subscriptionPaymentRoutes);
 app.use('/api/subscription-renewals', subscriptionRenewalRoutes);
@@ -108,7 +147,11 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 4000;
 
 startSubscriptionNotificationScheduler();
+startReportScheduleRunner();
+startTenantNotificationScheduler();
+startPlatformBackupScheduler();
 app.listen(PORT, () => {
     console.log(`Now listening for requests on: http://localhost:${PORT}`);
 });
 //this is one
+

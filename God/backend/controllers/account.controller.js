@@ -8,7 +8,9 @@ const {
     Campaign,
     Team,
     TeamMember,
-    PortfolioTeam
+    PortfolioTeam,
+    TenantConfiguration,
+    PlatformSetting
 } = require('../modules');
 
 const { Op } = require('sequelize');
@@ -472,6 +474,10 @@ const createAccount = async (req, res) => {
             });
         }
 
+        const tenantConfiguration = await TenantConfiguration.findOne({ where: { tenant_id: tenantId } });
+        const globalDefaultStatus = await PlatformSetting.findOne({ where:{setting_key:'default_collection_status'} });
+        const defaultCollectionStatus = tenantConfiguration?.settings?.collection?.default_collection_status || globalDefaultStatus?.setting_value || 'NO_STATUS';
+
         const account = await Account.create({
             tenant_id: tenantId,
             client_id: portfolio.client_id,
@@ -502,7 +508,7 @@ const createAccount = async (req, res) => {
             alternate_contact_5,
             team_id: validatedTeamId,
             assigned_agent_id: validatedAgentId,
-            collection_status: 'NO_STATUS',
+            collection_status: defaultCollectionStatus,
             next_action_date: null
         });
 

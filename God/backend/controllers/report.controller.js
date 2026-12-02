@@ -10,6 +10,7 @@ const {
     Tenant,
     Campaign,
     User,
+    Team,
 } = require('../modules');
 
 
@@ -307,12 +308,13 @@ const getAgentPerformance = async (req, res) => {
                 totalOutstanding += Number(account.current_balance || 0);
             }
 
-            const interactions = await Interaction.count({
-                where: {
-                    tenant_id: tenantId,
-                    agent_id: agent.agent_id
-                }
-            });
+            const interactionWhere = { tenant_id: tenantId, agent_id: agent.agent_id };
+            if (req.query.start_date || req.query.end_date) {
+                interactionWhere.createdAt = {};
+                if (req.query.start_date) interactionWhere.createdAt[Op.gte] = new Date(`${req.query.start_date}T00:00:00`);
+                if (req.query.end_date) interactionWhere.createdAt[Op.lte] = new Date(`${req.query.end_date}T23:59:59.999`);
+            }
+            const interactions = await Interaction.count({ where: interactionWhere });
 
             const promisedToPay = accounts.filter(
                 account => account.collection_status === 'PROMISED_TO_PAY'
@@ -844,10 +846,11 @@ const getCampaignPerformance = async (req, res) => {
         // GET CAMPAIGNS
         // ---------------------------------------------
 
+        const campaignWhere = { tenant_id: tenantId };
+        if (req.query.start_date) campaignWhere[Op.or] = [{ end_date: null }, { end_date: { [Op.gte]: new Date(`${req.query.start_date}T00:00:00`) } }];
+        if (req.query.end_date) campaignWhere.start_date = { [Op.lte]: new Date(`${req.query.end_date}T23:59:59.999`) };
         const campaigns = await Campaign.findAll({
-            where: {
-                tenant_id: tenantId
-            },
+            where: campaignWhere,
             attributes: [
                 'campaign_id',
                 'campaign_name',
@@ -1421,10 +1424,14 @@ const getRecentActivity = async (req, res) => {
             raw: true
         });
 
+        const paymentWhere = { tenant_id: tenantId };
+        if (req.query.start_date || req.query.end_date) {
+            paymentWhere.payment_date = {};
+            if (req.query.start_date) paymentWhere.payment_date[Op.gte] = new Date(`${req.query.start_date}T00:00:00`);
+            if (req.query.end_date) paymentWhere.payment_date[Op.lte] = new Date(`${req.query.end_date}T23:59:59.999`);
+        }
         const payments = await Payment.findAll({
-            where: {
-                tenant_id: tenantId
-            },
+            where: paymentWhere,
 
             attributes: [
                 'payment_id',
@@ -1646,6 +1653,28 @@ const actual = await Payment.sum('amount', {
         });
     }
 };
+
+const getPTPDetails = async (req, res) => {
+    try {
+        const tenantId = req.user.tenantId;
+        const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit,10) || 100));
+        const where = { tenant_id: tenantId, outcome: 'PROMISED_TO_PAY', promise_date: { [Op.not]: null } };
+        if (req.query.start_date) where.promise_date[Op.gte] = new Date(`${req.query.start_date}T00:00:00`);
+        if (req.query.end_date) where.promise_date[Op.lte] = new Date(`${req.query.end_date}T23:59:59.999`);
+        const rows = await Interaction.findAll({ where, include:[{model:Account,as:'account',attributes:['account_id','account_number','customer_name','current_balance']},{model:Agent,as:'agent',attributes:['agent_id','first_name','last_name']}], attributes:['interaction_id','promise_amount','promise_date','outcome','notes','createdAt'], order:[['promise_date','ASC']], limit });
+        return res.json({success:true,data:rows});
+    } catch(error) { console.error('Detailed PTP report failed:',error); return res.status(500).json({success:false,message:'Unable to generate detailed PTP report.'}); }
+};
+
+const getTeamPerformance = async (req, res) => {
+    try {
+        const tenantId = req.user.tenantId;
+        const teams = await Team.findAll({ where:{tenant_id:tenantId}, attributes:['team_id','team_name','status'], include:[{model:Agent,as:'members',attributes:['agent_id','first_name','last_name'],through:{attributes:[]}}], order:[['team_name','ASC']] });
+        const data=[];
+        for(const team of teams){const members=team.members||[];const ids=members.map(x=>x.agent_id);const accounts=ids.length?await Account.findAll({where:{tenant_id:tenantId,assigned_agent_id:{[Op.in]:ids}},attributes:['debt_amount','total_paid','current_balance'],raw:true}):[];const where={tenant_id:tenantId,agent_id:ids.length?{[Op.in]:ids}:{[Op.eq]:-1}};if(req.query.start_date||req.query.end_date){where.createdAt={};if(req.query.start_date)where.createdAt[Op.gte]=new Date(`${req.query.start_date}T00:00:00`);if(req.query.end_date)where.createdAt[Op.lte]=new Date(`${req.query.end_date}T23:59:59.999`);}const interactions=await Interaction.count({where});data.push({team:{team_id:team.team_id,name:team.team_name,status:team.status},members:members.length,accounts:accounts.length,debt:{total:accounts.reduce((s,x)=>s+Number(x.debt_amount||0),0),recovered:accounts.reduce((s,x)=>s+Number(x.total_paid||0),0),outstanding:accounts.reduce((s,x)=>s+Number(x.current_balance||0),0)},interactions});}
+        return res.json({success:true,data});
+    } catch(error) { console.error('Team performance report failed:',error); return res.status(500).json({success:false,message:'Unable to generate team performance report.'}); }
+};
 module.exports = {
     getDashboardSummary,
     getAgentPerformance,
@@ -1657,6 +1686,8 @@ module.exports = {
     getDebtAging,
     getCampaignPerformance,
     getPTPOverview,
+    getPTPDetails,
+    getTeamPerformance,
     getRecentPayments,
     getAlerts,
     getRecentActivity

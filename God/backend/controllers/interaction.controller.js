@@ -8,7 +8,9 @@ const {
     TeamMember,
     PortfolioTeam,
     CampaignAccount,
-    Campaign
+    Campaign,
+    TenantConfiguration,
+    PlatformSetting
 } = require('../modules');
 
 // =====================================================
@@ -42,6 +44,13 @@ const createInteraction = async (req, res) => {
             });
         }
 
+        const configRow = await TenantConfiguration.findOne({ where: { tenant_id: tenantId } });
+const platformCollectionRows = await PlatformSetting.findAll({ where:{setting_key:['ptp_max_days','follow_up_interval_hours','max_contact_attempts']} });
+        const platformCollection = Object.fromEntries(platformCollectionRows.map(row=>[row.setting_key,Number(row.setting_value)]));
+        const tenantCollection=configRow?.settings?.collection||{};
+const collectionSettings={ptp_max_days:Math.min(Number(platformCollection.ptp_max_days||30),Number(tenantCollection.ptp_max_days||platformCollection.ptp_max_days||30)),follow_up_interval_hours:Number(tenantCollection.follow_up_interval_hours||platformCollection.follow_up_interval_hours||24),max_contact_attempts:Math.min(Number(platformCollection.max_contact_attempts||5),Number(tenantCollection.max_contact_attempts||platformCollection.max_contact_attempts||5)),...tenantCollection};
+collectionSettings.ptp_max_days=Math.min(Number(platformCollection.ptp_max_days||30),Number(tenantCollection.ptp_max_days||platformCollection.ptp_max_days||30));
+collectionSettings.max_contact_attempts=Math.min(Number(platformCollection.max_contact_attempts||5),Number(tenantCollection.max_contact_attempts||platformCollection.max_contact_attempts||5));
         const accountId = Number(account_id);
 
         if (!Number.isInteger(accountId) || accountId <= 0) {
@@ -119,6 +128,11 @@ const createInteraction = async (req, res) => {
             }
         }
 
+        if (outcome === 'PROMISED_TO_PAY' && promiseDate) {
+            const maxDate = new Date(); maxDate.setDate(maxDate.getDate() + Number(collectionSettings.ptp_max_days || 30));
+            if (promiseDate > maxDate) return res.status(400).json({ success:false, message:`Promise date cannot be more than ${Number(collectionSettings.ptp_max_days || 30)} days ahead.` });
+        }
+
         let nextActionDate = null;
 
         if (next_action_date) {
@@ -132,7 +146,10 @@ const createInteraction = async (req, res) => {
             }
         }
 
-        transaction = await sequelize.transaction();
+        if (!next_action_date && ['CALL_BACK_LATER','NO_ANSWER'].includes(outcome)) {
+    nextActionDate = new Date(Date.now() + Number(collectionSettings.follow_up_interval_hours || 24) * 60 * 60 * 1000);
+}
+transaction = await sequelize.transaction();
 
         // Lock the account while recording the interaction.
         // Transfers must acquire the same lock.
@@ -154,6 +171,12 @@ const createInteraction = async (req, res) => {
             });
         }
 
+        const attemptCount = await Interaction.count({ where:{ tenant_id:tenantId, account_id:accountId }, transaction });
+        const maxAttempts = Number(collectionSettings.max_contact_attempts || 5);
+        if (maxAttempts > 0 && attemptCount >= maxAttempts) {
+            await transaction.rollback();
+            return res.status(409).json({ success:false, message:`Maximum contact attempts (${maxAttempts}) reached for this account.` });
+        }
         // Find the current ACTIVE campaign.
         const campaignMemberships = await CampaignAccount.findAll({
             where: {

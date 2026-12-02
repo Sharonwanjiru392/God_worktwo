@@ -1,0 +1,13 @@
+import api from './api';
+export const getAgentWorkspace = async () => (await api.get('/agent-workspace')).data;
+export const getAgentPerformance = async (range) => (await api.get('/agent-workspace/performance', { params: range })).data;
+export const getAgentMe = async () => (await api.get('/agent-workspace/me')).data;
+export const updateMyAgentStatus = async (status) => (await api.patch('/agent-workspace/me/status', { status })).data;
+export const getAgentAccountHistory = async (id) => (await api.get(`/agent-workspace/accounts/${id}`)).data;
+export const logAgentInteraction = async (id, data) => (await api.post(`/agent-workspace/accounts/${id}/interactions`, data)).data;
+export const recordAgentPayment = async (data) => (await api.post('/agent-workspace/payments', data)).data;
+export const getMyAgentPayments = async (range = {}) => (await api.get('/agent-workspace/payments', { params: range })).data;
+export const getAgentTasks = async () => (await api.get('/agent-workspace/tasks')).data;
+export const completeAgentTask = async (id, data) => (await api.patch(`/agent-workspace/tasks/${encodeURIComponent(id)}/complete`, data)).data;
+export const saveAgentPreferences = async (preferences) => (await api.patch('/agent-workspace/me/preferences', { preferences })).data;
+export const changeAgentPassword = async (data) => (await api.post('/agent-workspace/me/password', data)).data;

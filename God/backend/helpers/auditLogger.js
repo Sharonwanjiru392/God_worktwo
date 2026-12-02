@@ -20,6 +20,7 @@ const createAuditLog = async ({
             ip_address: req?.ip || null,
             user_agent: req?.get('user-agent') || null
         });
+        if (req) req.auditEventWritten = true;
     } catch (error) {
         console.error('Failed to create audit log:', error);
     }

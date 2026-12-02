@@ -1,0 +1,10 @@
+'use strict';
+const router = require('express').Router();
+const { verifyAccessToken, restrict } = require('../helpers/jwtHelper');
+const controller = require('../controllers/managerWorkspace.controller');
+router.use(verifyAccessToken, restrict('MANAGER'));
+router.get('/', controller.getDashboard);
+router.get('/accounts/:id', controller.getAccountHistory);
+router.post('/accounts/:id/interactions', controller.recordInteraction);
+router.post('/accounts/:id/payments', controller.recordPayment);
+module.exports = router;

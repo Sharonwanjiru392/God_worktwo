@@ -1,7 +1,8 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createUser } from '../../../services/userService';
+import { getTenantRoles } from '../../../services/tenantRoleService';
 
 const CreateUser = () => {
     const navigate = useNavigate();
@@ -12,12 +13,15 @@ const CreateUser = () => {
         first_name: '',
         last_name: '',
         extension_number: '',
+        custom_role_id: '',
     });
 
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [invitationLink, setInvitationLink] = useState('');
+    const [customRoles,setCustomRoles]=useState([]);
+    useEffect(()=>{getTenantRoles().then(r=>setCustomRoles(r.data||[])).catch(()=>setCustomRoles([]));},[]);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -62,6 +66,7 @@ const CreateUser = () => {
             const payload = {
                 email: formData.email.trim(),
                 role: formData.role,
+                custom_role_id: formData.custom_role_id ? Number(formData.custom_role_id) : null,
             };
 
             if (formData.role === 'AGENT') {
@@ -87,6 +92,7 @@ const CreateUser = () => {
                 first_name: '',
                 last_name: '',
                 extension_number: '',
+                custom_role_id: '',
             });
         } catch (err) {
             console.error('Create user error:', err);
@@ -169,7 +175,7 @@ const CreateUser = () => {
                                 id="role"
                                 name="role"
                                 value={formData.role}
-                                onChange={handleChange}
+                                onChange={(e)=>setFormData(previous=>({...previous,role:e.target.value,custom_role_id:''}))}
                                 disabled={loading}
                                 className={inputClass}
                             >
@@ -178,6 +184,14 @@ const CreateUser = () => {
                                 <option value="FINANCE_OFFICER">
                                     Finance Officer
                                 </option>
+                            </select>
+                        </div>
+
+                        <div className="mb-6">
+                            <label htmlFor="custom_role_id" className={labelClass}>Custom permissions</label>
+                            <select id="custom_role_id" name="custom_role_id" value={formData.custom_role_id} onChange={handleChange} disabled={loading} className={inputClass}>
+                                <option value="">Standard {formData.role.replaceAll('_',' ')} access</option>
+                                {customRoles.filter(role=>role.base_role===formData.role).map(role=><option key={role.tenant_role_id} value={role.tenant_role_id}>{role.name}</option>)}
                             </select>
                         </div>
 

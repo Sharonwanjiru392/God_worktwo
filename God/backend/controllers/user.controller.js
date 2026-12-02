@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { parse } = require('csv-parse/sync');
-const { User, Tenant, Account, Agent, Interaction, sequelize } = require('../modules');
+const { User, Tenant, Account, Agent, Interaction, TenantConfiguration, TenantRole, PlatformSetting, sequelize } = require('../modules');
 const { createAuditLog } = require('../helpers/auditLogger');
 
 // Get all users
@@ -485,7 +485,8 @@ const createUser = async (req, res) => {
             tenant_id,
             first_name,
             last_name,
-            extension_number
+            extension_number,
+            custom_role_id
         } = req.body;
 
         const isSuperAdmin = req.user.role === 'SUPER_ADMIN';
@@ -595,6 +596,13 @@ const createUser = async (req, res) => {
             }
         }
 
+        let customRoleId=null;
+        if(custom_role_id!==undefined&&custom_role_id!==null&&String(custom_role_id)!==''){
+            const customRole=await TenantRole.findOne({where:{tenant_role_id:Number(custom_role_id),tenant_id:Number(assignedTenantId),base_role:normalizedRole}});
+            if(!customRole)return res.status(400).json({success:false,message:'The selected custom role does not belong to this tenant or user type.'});
+            customRoleId=customRole.tenant_role_id;
+        }
+
         const existingUser = await User.findOne({
             where: {
                 email: normalizedEmail,
@@ -627,6 +635,7 @@ const createUser = async (req, res) => {
             email: normalizedEmail,
             password: temporaryPassword,
             role: normalizedRole,
+            custom_role_id: customRoleId,
             tenant_id: normalizedRole === 'SUPER_ADMIN'
                 ? null
                 : Number(assignedTenantId),
@@ -716,13 +725,6 @@ const activateUser = async (req, res) => {
             });
         }
 
-        if (password.length < 8) {
-            return res.status(400).json({
-                success: false,
-                message: 'Password must be at least 8 characters long'
-            });
-        }
-
         const user = await User.findOne({
             where: {
                 invitation_token: token
@@ -753,7 +755,15 @@ const activateUser = async (req, res) => {
             });
         }
 
+const tenantConfig = user.tenant_id ? await TenantConfiguration.findOne({ where:{ tenant_id:user.tenant_id } }) : null;
+        const globalMinimum = await PlatformSetting.findOne({ where:{setting_key:'minimum_password_length'} });
+        const minimumLength = Math.max(Number(tenantConfig?.settings?.security?.password_min_length || 8), Number(globalMinimum?.setting_value || 8));
+        if (password.length < minimumLength) return res.status(400).json({ success:false, message:`Password must be at least ${minimumLength} characters long.` });
+
         user.password = password;
+        user.password_changed_at = new Date();
+        user.failed_login_attempts = 0;
+        user.locked_until = null;
         user.status = 'ACTIVE';
         user.invitation_token = null;
         user.invitation_expires_at = null;
@@ -902,7 +912,8 @@ const updateUser = async (req, res) => {
             status,
             first_name,
             last_name,
-            extension_number
+            extension_number,
+            custom_role_id
         } = req.body;
 
         const user = await User.findByPk(id, { transaction });
@@ -1067,6 +1078,18 @@ const updateUser = async (req, res) => {
 
         const previousRole = user.role;
         const nextRole = role ?? user.role;
+        let nextCustomRoleId=user.custom_role_id;
+        if(custom_role_id!==undefined){
+            if(custom_role_id===null||String(custom_role_id)==='')nextCustomRoleId=null;
+            else{
+                const customRole=await TenantRole.findOne({where:{tenant_role_id:Number(custom_role_id),tenant_id:user.tenant_id,base_role:nextRole},transaction});
+                if(!customRole){await transaction.rollback();return res.status(400).json({success:false,message:'The selected custom role does not belong to this tenant or user type.'});}
+                nextCustomRoleId=customRole.tenant_role_id;
+            }
+        }else if(role!==undefined&&nextRole!==previousRole&&nextCustomRoleId){
+            const customRole=await TenantRole.findOne({where:{tenant_role_id:nextCustomRoleId,tenant_id:user.tenant_id,base_role:nextRole},transaction});
+            if(!customRole){await transaction.rollback();return res.status(400).json({success:false,message:'Clear or replace this custom role before changing the user type.'});}
+        }
 
         const agent = await Agent.findOne({
             where: { user_id: user.user_id },
@@ -1121,6 +1144,7 @@ const updateUser = async (req, res) => {
         if (role !== undefined) {
             user.role = role;
         }
+        user.custom_role_id=nextCustomRoleId;
 
         if (status !== undefined) {
             user.status = status;
@@ -1265,7 +1289,15 @@ const resetPassword = async (req, res) => {
             });
         }
 
+const tenantConfig = user.tenant_id ? await TenantConfiguration.findOne({ where:{ tenant_id:user.tenant_id } }) : null;
+        const globalMinimum = await PlatformSetting.findOne({ where:{setting_key:'minimum_password_length'} });
+        const minimumLength = Math.max(Number(tenantConfig?.settings?.security?.password_min_length || 8), Number(globalMinimum?.setting_value || 8));
+        if (newPassword.length < minimumLength) return res.status(400).json({ success:false, message:`Password must be at least ${minimumLength} characters long.` });
+
         user.password = newPassword;
+        user.password_changed_at = new Date();
+        user.failed_login_attempts = 0;
+        user.locked_until = null;
 
         await user.save();
 

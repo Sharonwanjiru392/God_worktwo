@@ -30,7 +30,12 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !['MFA_REQUIRED','INVALID_MFA_CODE'].includes(error.response?.data?.code)) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login';
+    }
+    if (error.response?.data?.code === 'MFA_SESSION_EXPIRED') {
       localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login';

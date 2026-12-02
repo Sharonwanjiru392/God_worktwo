@@ -1,0 +1,10 @@
+export const getModuleCatalog = async () => (await api.get('/tenant-modules/catalog')).data;
+export const getTenantModules = async (tenantId) => (await api.get(`/tenant-modules/tenant/${tenantId}`)).data;
+export const saveTenantModules = async (tenantId, modules) => (await api.put(`/tenant-modules/tenant/${tenantId}`, { modules })).data;
+export const getMyModules = async () => (await api.get('/tenant-modules/me')).data;
+export const getTenantModuleConfig = async (moduleKey) => (await api.get(`/tenant-module-config/${moduleKey}`)).data;
+export const saveTenantModuleConfig = async (moduleKey, config) => (await api.put(`/tenant-module-config/${moduleKey}`, { config })).data;
+export const testTenantModuleConnection = async (moduleKey) => (await api.post(`/tenant-module-config/${moduleKey}/test`)).data;
+import api from './api';
+export const getQualityEvaluations = async (params = {}) => (await api.get('/quality-evaluations', { params })).data;
+export const createQualityEvaluation = async (payload) => (await api.post('/quality-evaluations', payload)).data;

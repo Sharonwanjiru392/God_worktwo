@@ -29,3 +29,7 @@ export const deactivateTenant = async (id) => {
   const response = await api.patch(`/tenants/${id}/deactivate`);
   return response.data;
 };
+export const updateTenantProfile = async (id, data) => {
+  const response = await api.patch(`/tenants/${id}/profile`, data);
+  return response.data;
+};

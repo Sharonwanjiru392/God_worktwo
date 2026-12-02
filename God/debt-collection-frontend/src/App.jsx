@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
 
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -7,6 +7,7 @@ import MainLayout from './components/layout/MainLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 
 import Dashboard from './pages/Dashboard';
+import AgentWorkspace from './pages/AgentWorkspace';
 import Login from './pages/auth/Login';
 import ActivateAccount from './pages/auth/ActivateAccount';
 
@@ -27,6 +28,10 @@ import SystemEditUser from './pages/users/EditUser';
 
 import AuditLogs from './pages/super-admin/AuditLogs';
 import PlatformSettings from './pages/super-admin/PlatformSettings';
+import FeatureManagement from './pages/super-admin/FeatureManagement';
+import QualityAssurance from './pages/TenantAdmin/QualityAssurance';
+import Tickets from './pages/TenantAdmin/Tickets';
+import AgentTasksManager from './pages/TenantAdmin/AgentTasksManager';
 
 // Super Admin - Subscriptions
 
@@ -88,6 +93,9 @@ import Payments from './pages/TenantAdmin/Payments/Payments';
 import CreatePayment from './pages/TenantAdmin/Payments/CreatePayment';
 import PaymentDetails from './pages/TenantAdmin/Payments/PaymentDetails';
 import PaymentAnalytics from './pages/TenantAdmin/Payments/Analytics/PaymentAnalytics';
+import Reports from './pages/TenantAdmin/Reports';
+import TenantSettings from './pages/TenantAdmin/Settings';
+import TenantModuleSettings from './pages/TenantAdmin/TenantModuleSettings';
 
 // Payment Reversals
 
@@ -100,6 +108,11 @@ import ReversalDetailsPage from './pages/TenantAdmin/Payments/Reversals/Reversal
 
 const TENANT_ADMIN_ROLES = [
   'TENANT_ADMIN'
+];
+
+const TENANT_ADMIN_MANAGER_ROLES = [
+  'TENANT_ADMIN',
+  'MANAGER'
 ];
 
 const SUPER_ADMIN_ROLES = [
@@ -122,6 +135,12 @@ const REVERSAL_ROLES = [
   'MANAGER'
 ];
 
+const REPORT_ROLES = ['TENANT_ADMIN', 'MANAGER', 'FINANCE_OFFICER'];
+
+function TenantModuleRoute() {
+  const { moduleKey } = useParams();
+  return <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES} requiredModule={moduleKey}><TenantModuleSettings /></ProtectedRoute>;
+}
 function App() {
   return (
     <ThemeProvider>
@@ -163,6 +182,12 @@ function App() {
                 path="/"
                 element={<Dashboard />}
               />
+
+              <Route path="/my-campaigns/:campaignId" element={<ProtectedRoute allowedRoles={['AGENT']}><AgentWorkspace /></ProtectedRoute>} />
+              {['/my-accounts','/my-campaigns','/my-tasks','/my-payments','/my-performance','/my-notifications','/my-profile','/my-settings'].map((path) => <Route key={path} path={path} element={<ProtectedRoute allowedRoles={['AGENT']}><AgentWorkspace /></ProtectedRoute>} />)}
+              <Route path="/agent-telephony" element={<ProtectedRoute allowedRoles={['AGENT']} requiredModule="communication_telephony"><AgentWorkspace /></ProtectedRoute>} />
+              <Route path="/agent-sms" element={<ProtectedRoute allowedRoles={['AGENT']} requiredModule="communication_telephony"><AgentWorkspace /></ProtectedRoute>} />
+              <Route path="/agent-tickets" element={<ProtectedRoute allowedRoles={['AGENT']} requiredModule="tickets_support"><AgentWorkspace /></ProtectedRoute>} />
 
               {/* ========================================
                   SUPER ADMIN - TENANTS
@@ -252,6 +277,14 @@ function App() {
                   SUPER ADMIN - PLATFORM SETTINGS
               ======================================== */}
 
+              <Route
+                path="/feature-management"
+                element={
+                  <ProtectedRoute allowedRoles={SUPER_ADMIN_ROLES}>
+                    <FeatureManagement />
+                  </ProtectedRoute>
+                }
+              />
               <Route
                 path="/platform-settings"
                 element={
@@ -485,7 +518,7 @@ function App() {
               <Route
                 path="/accounts"
                 element={
-                  <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}>
+                  <ProtectedRoute allowedRoles={TENANT_ADMIN_MANAGER_ROLES}>
                     <Accounts />
                   </ProtectedRoute>
                 }
@@ -494,7 +527,7 @@ function App() {
               <Route
                 path="/accounts/:id"
                 element={
-                  <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}>
+                  <ProtectedRoute allowedRoles={TENANT_ADMIN_MANAGER_ROLES}>
                     <AccountDetails />
                   </ProtectedRoute>
                 }
@@ -507,7 +540,7 @@ function App() {
               <Route
                 path="/campaigns"
                 element={
-                  <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}>
+                  <ProtectedRoute allowedRoles={TENANT_ADMIN_MANAGER_ROLES}>
                     <Campaigns />
                   </ProtectedRoute>
                 }
@@ -516,7 +549,7 @@ function App() {
               <Route
                 path="/campaigns/:id"
                 element={
-                  <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}>
+                  <ProtectedRoute allowedRoles={TENANT_ADMIN_MANAGER_ROLES}>
                     <CampaignDetails />
                   </ProtectedRoute>
                 }
@@ -534,6 +567,33 @@ function App() {
               {/* ========================================
                   PAYMENTS
               ======================================== */}
+
+              <Route
+                path="/tenant-modules/quality_assurance/evaluations"
+                element={<ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES} requiredModule="quality_assurance"><QualityAssurance /></ProtectedRoute>}
+              />
+              <Route
+                path="/tenant-modules/:moduleKey"
+                element={<TenantModuleRoute />}
+              />
+              <Route
+                path="/settings"
+                element={
+                  <ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}>
+                    <TenantSettings />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/tickets" element={<ProtectedRoute allowedRoles={['TENANT_ADMIN','MANAGER']} requiredModule="tickets_support"><Tickets /></ProtectedRoute>} />
+              <Route path="/agent-tasks" element={<ProtectedRoute allowedRoles={['TENANT_ADMIN','MANAGER']}><AgentTasksManager /></ProtectedRoute>} />
+              <Route
+                path="/reports"
+                element={
+                  <ProtectedRoute allowedRoles={REPORT_ROLES} requiredModule="advanced_reporting">
+                    <Reports />
+                  </ProtectedRoute>
+                }
+              />
 
               <Route
                 path="/payments"
@@ -556,7 +616,7 @@ function App() {
               <Route
                 path="/payments/analytics"
                 element={
-                  <ProtectedRoute allowedRoles={PAYMENT_VIEW_ROLES}>
+                  <ProtectedRoute allowedRoles={PAYMENT_VIEW_ROLES} requiredModule="advanced_analytics">
                     <PaymentAnalytics />
                   </ProtectedRoute>
                 }

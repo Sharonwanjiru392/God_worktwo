@@ -16,6 +16,7 @@ const {
 const {
     verifyAccessToken
 } = require("../helpers/jwtHelper");
+const { requireTenantModule } = require('../helpers/requireTenantModule');
 
 // ==========================================
 // PAYMENT ROLE PERMISSIONS
@@ -100,6 +101,7 @@ router.get(
 router.get(
     "/analytics",
     verifyAccessToken,
+    requireTenantModule('advanced_analytics'),
     authorizePaymentRoles(...PAYMENT_VIEW_ROLES),
     getPaymentAnalytics
 );

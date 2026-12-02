@@ -1,6 +1,15 @@
 const express = require('express');
+const { rateLimit } = require('express-rate-limit');
 
 const router = express.Router();
+
+const agentListLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Please wait before refreshing the agent list again.' }
+});
 
 const {
     createAgent,
@@ -32,6 +41,7 @@ router.get(
     '/',
     verifyAccessToken,
     restrict('SUPER_ADMIN', 'TENANT_ADMIN', 'MANAGER'),
+    agentListLimiter,
     getAllAgents
 );
 

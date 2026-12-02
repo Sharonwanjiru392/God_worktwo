@@ -1,12 +1,16 @@
 import { useAuth } from '../contexts/AuthContext';
 import SuperAdminDashboard from './SuperAdminDashboard';
 import TenantAdminDashboard from './TenantAdminDashboard';
+import AgentWorkspace from './AgentWorkspace';
+import ManagerWorkspace from './ManagerWorkspace';
 
 const Dashboard = () => {
-  const { isSuperAdmin, isTenantAdmin } = useAuth();
+  const { isSuperAdmin, isTenantAdmin, user } = useAuth();
 
   if (isSuperAdmin) return <SuperAdminDashboard />;
   if (isTenantAdmin) return <TenantAdminDashboard />;
+  if (user?.role === 'AGENT') return <AgentWorkspace />;
+  if (user?.role === 'MANAGER') return <ManagerWorkspace />;
 
   return (
     <div>
@@ -17,3 +21,4 @@ const Dashboard = () => {
 };
 
 export default Dashboard;
+

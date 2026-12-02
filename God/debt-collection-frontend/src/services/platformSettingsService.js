@@ -15,3 +15,8 @@ export const updatePlatformSetting = async (id, settingValue) => {
 
     return response.data;
 };
+
+export const getPlatformHealth = async () => {
+    const response = await api.get('/platform/health');
+    return response.data;
+};
