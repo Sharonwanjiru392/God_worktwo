@@ -132,7 +132,20 @@ const createTenantUser = async ({
     }
 };
 
+const getTenantAdmin = async (databaseName) => {
+    if (!/^collectpro_tenant_\d+$/.test(databaseName)) throw new Error('Invalid tenant database name.');
+    const sequelize = getTenantConnection(databaseName);
+    try {
+        await sequelize.authenticate();
+        const [rows] = await sequelize.query("SELECT user_id, email, role, status FROM users WHERE role = 'TENANT_ADMIN' ORDER BY user_id ASC LIMIT 1");
+        return rows[0] || null;
+    } finally {
+        await sequelize.close();
+    }
+};
+
 
 module.exports = {
-    createTenantUser
+    createTenantUser,
+    getTenantAdmin
 };

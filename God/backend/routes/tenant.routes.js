@@ -9,13 +9,17 @@ const {
     updateTenantCollectionTarget,
     updateTenantProfile,
     activateTenant,
-    deactivateTenant
+    deactivateTenant,
+    resetTenantAdminPassword,
+    uploadTenantLogo,
+    deleteTenant
 } = require('../controllers/tenant.controller');
 
 const {
     verifyAccessToken,
     restrict
 } = require('../helpers/jwtHelper');
+const uploadTenantLogoFile = require('../helpers/tenantLogoUpload');
 // Create tenant
 router.post(
     '/',
@@ -48,6 +52,19 @@ router.patch(
     restrict('SUPER_ADMIN', 'TENANT_ADMIN'),
     updateTenantProfile
 );
+router.put(
+    '/:id/admin-password',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN'),
+    resetTenantAdminPassword
+);
+router.post(
+    '/:id/logo',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN'),
+    uploadTenantLogoFile.single('logo'),
+    uploadTenantLogo
+);
 router.patch(
     '/:id/collection-target',
     verifyAccessToken,
@@ -70,6 +87,12 @@ router.patch(
     verifyAccessToken,
     restrict('SUPER_ADMIN'),
     deactivateTenant
+);
+router.delete(
+    '/:id',
+    verifyAccessToken,
+    restrict('SUPER_ADMIN'),
+    deleteTenant
 );
 
 module.exports = router;

@@ -27,7 +27,7 @@ module.exports = {
         // Create tenant admin
         await queryInterface.bulkInsert('users', [
             {
-                email: 'admin@abccollections.com',
+                email: 'business@identitycontactcenter.com',
                 password: password,
                 role: 'TENANT_ADMIN',
                 tenant_id: tenantId,
@@ -43,7 +43,7 @@ module.exports = {
         await queryInterface.bulkDelete(
             'users',
             {
-                email: 'admin@abccollections.com'
+                email: 'business@identitycontactcenter.com'
             }
         );
 

@@ -76,10 +76,14 @@ const getAuditLogById = async (req, res) => {
 
 const getTenantAuditLogs = async (req, res) => {
     try {
+        const tenantId = Number(req.user?.tenantId);
+        if (!Number.isSafeInteger(tenantId) || tenantId < 1) {
+            return res.status(403).json({ success: false, message: 'A valid tenant session is required to view audit activity.' });
+        }
         const { start_date, end_date, action, entity_type, search } = req.query;
         const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
-        const where = { tenant_id: req.user.tenantId };
+        const where = { tenant_id: tenantId };
 
         if (action) where.action = action;
         if (entity_type) where.entity_type = entity_type;

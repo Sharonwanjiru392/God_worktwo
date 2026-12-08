@@ -1,4 +1,4 @@
-import { HashRouter, Routes, Route, useParams } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
 
 import { AuthProvider } from './contexts/AuthContext';
 import { ThemeProvider } from './contexts/ThemeContext';
@@ -96,6 +96,7 @@ import PaymentAnalytics from './pages/TenantAdmin/Payments/Analytics/PaymentAnal
 import Reports from './pages/TenantAdmin/Reports';
 import TenantSettings from './pages/TenantAdmin/Settings';
 import TenantModuleSettings from './pages/TenantAdmin/TenantModuleSettings';
+import TenantAuditLogs from './pages/TenantAdmin/TenantAuditLogs';
 
 // Payment Reversals
 
@@ -145,7 +146,7 @@ function App() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <HashRouter>
+        <BrowserRouter>
           <Routes>
 
             {/* ========================================
@@ -594,6 +595,7 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/tenant-audit-logs" element={<ProtectedRoute allowedRoles={TENANT_ADMIN_ROLES}><TenantAuditLogs /></ProtectedRoute>} />
 
               <Route
                 path="/payments"
@@ -656,7 +658,7 @@ function App() {
             </Route>
 
           </Routes>
-        </HashRouter>
+        </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
   );

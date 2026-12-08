@@ -82,6 +82,23 @@ const createTenantDatabase = async (databaseName) => {
     }
 };
 
+const dropTenantDatabase = async (databaseName) => {
+    if (!/^collectpro_tenant_\d+$/.test(databaseName)) {
+        throw new Error('Invalid tenant database name.');
+    }
+    const connection = await mysql.createConnection({
+        host: process.env.DB_HOST,
+        port: process.env.DB_PORT,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD
+    });
+    try {
+        await connection.query(`DROP DATABASE IF EXISTS \`${databaseName}\``);
+    } finally {
+        await connection.end();
+    }
+};
+
 
 /**
  * Run all tenant migrations.
@@ -400,5 +417,6 @@ const runTenantMigrations = async (databaseName) => {
 
 module.exports = {
     createTenantDatabase,
-    runTenantMigrations
+    runTenantMigrations,
+    dropTenantDatabase
 };

@@ -1,5 +1,7 @@
 require('dotenv').config();
-require('dotenv').config({ path: require('path').join(__dirname, '.env.integration'), override: true });
+if (process.env.NODE_ENV !== 'production' && process.env.LOAD_INTEGRATION_ENV === 'true') {
+    require('dotenv').config({ path: require('path').join(__dirname, '.env.integration'), override: true });
+}
 
 const express = require('express');
 const { auditMutations } = require('./middleware/auditMutations');
@@ -65,8 +67,12 @@ app.use(
 );
 
 // CORS
+const allowedOrigins = (process.env.FRONTEND_ORIGINS || 'http://localhost:5173')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
 app.use(cors({
-    origin: 'http://localhost:5173',
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     credentials: true
 }));
@@ -151,7 +157,7 @@ startReportScheduleRunner();
 startTenantNotificationScheduler();
 startPlatformBackupScheduler();
 app.listen(PORT, () => {
-    console.log(`Now listening for requests on: http://localhost:${PORT}`);
+    console.log(`Now listening for requests on: ${PORT}`);
 });
 //this is one
 

@@ -9,7 +9,7 @@ module.exports = {
 
         await queryInterface.bulkInsert('users', [
             {
-                email: 'superadmin@system.com',
+                email: 'business@identitycontactcenter.com',
                 password: password,
                 role: 'SUPER_ADMIN',
                 tenant_id: null,

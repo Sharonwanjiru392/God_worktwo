@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getTenants, activateTenant, deactivateTenant } from '../../services/tenantService';
+import { getTenants, activateTenant, deactivateTenant, deleteTenant } from '../../services/tenantService';
+
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api').replace(/\/api\/?$/, '');
 
 const TenantsList = () => {
   const [tenants, setTenants] = useState([]);
@@ -55,6 +57,25 @@ const TenantsList = () => {
       await fetchTenants();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to deactivate tenant');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleDelete = async (tenant) => {
+    if (tenant.status !== 'INACTIVE') {
+      alert('Deactivate this tenant before deleting it.');
+      return;
+    }
+    const typedName = window.prompt(`Permanently delete ${tenant.tenant_name} and all of its data? Type the tenant name to continue.`);
+    if (typedName !== tenant.tenant_name) return;
+    if (!window.confirm('This permanently deletes the tenant database and tenant records. This cannot be undone. Continue?')) return;
+    try {
+      setActionLoading(tenant.tenant_id);
+      await deleteTenant(tenant.tenant_id, typedName);
+      await fetchTenants();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete tenant');
     } finally {
       setActionLoading(null);
     }
@@ -144,6 +165,9 @@ const TenantsList = () => {
                   Tenant
                 </th>
                 <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                  Tenant Admin
+                </th>
+                <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                   Monthly Target
                 </th>
                 <th className="text-left px-6 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
@@ -161,8 +185,15 @@ const TenantsList = () => {
               {tenants.map((tenant) => (
                 <tr key={tenant.tenant_id} className="hover:bg-gray-50 transition">
                   <td className="px-6 py-4">
-                    <div className="font-medium text-gray-900">{tenant.tenant_name}</div>
+                    <div className="flex items-center gap-3">
+                      {tenant.logo_url ? <img src={`${API_ORIGIN}${tenant.logo_url}`} alt="" className="h-10 w-10 rounded-lg border border-gray-200 object-cover"/> : <span className="grid h-10 w-10 place-items-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-700">{tenant.tenant_name?.slice(0, 1)?.toUpperCase() || 'T'}</span>}
+                      <div><div className="font-medium text-gray-900">{tenant.tenant_name}</div>
                     <div className="text-sm text-gray-500">ID: {tenant.tenant_id}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 text-sm text-gray-700">
+                    {tenant.admin_email || tenant.users?.[0]?.email || '—'}
                   </td>
                   <td className="px-6 py-4 text-sm text-gray-700">
                     {formatCurrency(tenant.monthly_collection_target)}
@@ -198,6 +229,7 @@ const TenantsList = () => {
                         {actionLoading === tenant.tenant_id ? '...' : 'Activate'}
                       </button>
                     )}
+                    {tenant.status === 'INACTIVE' && <button onClick={() => handleDelete(tenant)} disabled={actionLoading === tenant.tenant_id} className="ml-3 text-red-800 hover:text-red-950 text-sm font-semibold disabled:opacity-50">Delete</button>}
                   </td>
                 </tr>
               ))}

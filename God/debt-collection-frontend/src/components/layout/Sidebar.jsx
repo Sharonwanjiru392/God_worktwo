@@ -33,6 +33,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { to: '/payments', label: 'Payments' },
     { to: '/reports', label: 'Reports', moduleKey: 'advanced_reporting' },
     { to: '/settings', label: 'Settings' },
+    { to: '/tenant-audit-logs', label: 'Audit & Activity' },
     { to: '/tickets', label: 'Tickets', moduleKey: 'tickets_support' },
     { to: '/agent-tasks', label: 'Agent Tasks' },
   ];

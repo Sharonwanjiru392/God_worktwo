@@ -5,7 +5,11 @@ import {
   updateTenant,
   activateTenant,
   deactivateTenant,
+  resetTenantAdminPassword,
+  uploadTenantLogo,
 } from '../../services/tenantService';
+
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:4000/api').replace(/\/api\/?$/, '');
 
 const TenantDetails = () => {
   const { id } = useParams();
@@ -18,6 +22,10 @@ const TenantDetails = () => {
   const [target, setTarget] = useState('');
   const [saving, setSaving] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [logoSaving, setLogoSaving] = useState(false);
 
   const fetchTenant = async () => {
     try {
@@ -26,6 +34,7 @@ const TenantDetails = () => {
       const response = await getTenantById(id);
       setTenant(response.data);
       setTarget(response.data.monthly_collection_target || '');
+      setAdminEmail(response.data.admin_email || response.data.users?.[0]?.email || '');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load tenant');
     } finally {
@@ -83,6 +92,31 @@ const TenantDetails = () => {
     }
   };
 
+  const handleAdminPassword = async (event) => {
+    event.preventDefault();
+    setPasswordSaving(true); setError(''); setSuccess('');
+    try {
+      const result = await resetTenantAdminPassword(id, { password: newPassword, admin_email: adminEmail });
+      setAdminEmail(result.data.email);
+      setNewPassword('');
+      setSuccess(`Password updated for ${result.data.email}. Share it with the Tenant Admin using a private channel.`);
+      await fetchTenant();
+    } catch (err) { setError(err.response?.data?.message || 'Failed to update Tenant Admin password.'); }
+    finally { setPasswordSaving(false); }
+  };
+
+  const handleLogoUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setLogoSaving(true); setError(''); setSuccess('');
+    try {
+      await uploadTenantLogo(id, file);
+      setSuccess('Tenant logo uploaded successfully.');
+      await fetchTenant();
+    } catch (err) { setError(err.response?.data?.message || 'Failed to upload tenant logo.'); }
+    finally { setLogoSaving(false); event.target.value = ''; }
+  };
+
   const formatCurrency = (value) => {
     if (!value && value !== 0) return '—';
     return new Intl.NumberFormat('en-KE', {
@@ -128,8 +162,12 @@ const TenantDetails = () => {
         </Link>
         <div className="flex items-center justify-between mt-2">
           <div>
-            <h1 className="text-2xl font-bold text-gray-800">{tenant.tenant_name}</h1>
+            <div className="flex items-center gap-3">
+              {tenant.logo_url ? <img src={`${API_ORIGIN}${tenant.logo_url}`} alt={`${tenant.tenant_name} logo`} className="h-12 w-12 rounded-xl border border-gray-200 object-cover"/> : <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-lg font-semibold text-blue-700">{tenant.tenant_name?.slice(0, 1)?.toUpperCase() || 'T'}</span>}
+              <div><h1 className="text-2xl font-bold text-gray-800">{tenant.tenant_name}</h1>
             <p className="text-gray-500 mt-1">Tenant ID: {tenant.tenant_id}</p>
+              </div>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             {getStatusBadge(tenant.status)}
@@ -164,6 +202,23 @@ const TenantDetails = () => {
 
       {/* Info Card */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-6">
+        <section className="grid gap-6 border-b border-gray-100 pb-6 md:grid-cols-2">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-700">Tenant Admin access</h2>
+            <p className="mt-1 text-xs text-gray-500">These credentials are used by the tenant’s login page.</p>
+            <p className="mt-4 text-xs text-gray-500">Admin email</p>
+            <p className="mt-1 font-medium text-gray-900">{adminEmail || 'Not linked yet — enter the original admin email below to restore access.'}</p>
+          </div>
+          <form onSubmit={handleAdminPassword} className="space-y-3">
+            {!adminEmail && <label className="block text-xs font-medium text-gray-600">Original Tenant Admin email<input type="email" required value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"/></label>}
+            <label className="block text-xs font-medium text-gray-600">New password<input type="password" required minLength={8} maxLength={128} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="At least 8 characters"/></label>
+            <button type="submit" disabled={passwordSaving} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-60">{passwordSaving ? 'Updating…' : 'Set new password'}</button>
+          </form>
+        </section>
+        <section className="flex flex-wrap items-center gap-4 border-b border-gray-100 pb-6">
+          <div><h2 className="text-sm font-semibold uppercase tracking-wider text-gray-700">Tenant logo</h2><p className="mt-1 text-xs text-gray-500">JPG, PNG, or WEBP · up to 5 MB</p></div>
+          <label className="cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">{logoSaving ? 'Uploading…' : 'Upload logo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={logoSaving} onChange={handleLogoUpload} className="sr-only"/></label>
+        </section>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
             <p className="text-sm text-gray-500">Tenant Name</p>

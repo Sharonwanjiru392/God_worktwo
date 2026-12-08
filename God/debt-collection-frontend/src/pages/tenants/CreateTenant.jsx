@@ -34,7 +34,6 @@ const CreateTenant = () => {
 
       const response = await createTenant(payload);
       
-      // Your backend returns the temporary password
       setSuccessData(response.data);
     } catch (err) {
       setError(
@@ -70,23 +69,17 @@ const CreateTenant = () => {
               <span className="text-gray-500">Admin Email</span>
               <span className="font-medium">{successData.admin.email}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-500">Temporary Password</span>
-              <span className="font-mono font-bold text-blue-600">
-                {successData.temporaryPassword}
-              </span>
-            </div>
           </div>
 
-          <p className="text-sm text-amber-600 mb-6">
-            Please copy the temporary password and send it to the tenant admin.
+          <p className="text-sm text-amber-700 mb-6">
+            For security, the generated password is never returned to the browser. Open this tenant’s details and set an initial password for the Tenant Admin, then share it with them through a private channel.
           </p>
 
           <button
-            onClick={() => navigate('/tenants')}
+            onClick={() => navigate(`/tenants/${successData.tenant.tenant_id}`)}
             className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-medium transition"
           >
-            Back to Tenants
+            Set Tenant Admin Password
           </button>
         </div>
       </div>

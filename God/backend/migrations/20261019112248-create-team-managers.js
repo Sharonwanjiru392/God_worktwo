@@ -14,13 +14,7 @@ module.exports = {
 
             team_id: {
                 type: Sequelize.INTEGER,
-                allowNull: false,
-                references: {
-                    model: 'teams',
-                    key: 'team_id'
-                },
-                onUpdate: 'CASCADE',
-                onDelete: 'CASCADE'
+                allowNull: false
             },
 
             user_id: {
